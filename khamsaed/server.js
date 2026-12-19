@@ -15,12 +15,16 @@ const TONE = [
   ['แจ้งเตือนการส่งงานค่ะ', 'ยังไม่ได้รับงานจาก', 'หากติดปัญหา แจ้งคุณครูได้เลยนะคะ'],
   ['แจ้งเตือนงานค้างส่ง', 'ผู้ที่ยังไม่ส่ง', 'กรุณาส่งงานโดยเร็ว'],
 ];
-const HELP = `พิมพ์ถามน้องคำแสดในกลุ่มได้เลย
-• งาน = ดูงานทั้งหมดของห้อง
-• งาน 12 = ดูรายละเอียดงานหมายเลข 12
-• ส่ง = ขอลิงก์ส่งงาน
-• คนค้าง = สรุปคนที่ยังไม่ส่ง
-ส่งงานทางเว็บด้วยรหัสประจำตัวนักเรียนของตัวเอง`;
+const HELP = `เมนูน้องคำแสด พิมพ์ในกลุ่มได้เลย
+• งานวันนี้ = งานที่ครูสั่งวันนี้
+• งาน = งานทั้งหมด
+• ใกล้ส่ง = งานที่ครบกำหนดใน 3 วัน
+• เลยกำหนด = งานที่เลยกำหนดแล้วยังมีคนค้าง
+• งานค้าง = ใครยังไม่ส่งงานไหน
+• สรุป = ภาพรวมของห้อง
+• งาน 12 = รายละเอียดงานหมายเลข 12
+• เช็ก 12 = งานค้างของเลขที่ 12 (พิมพ์รหัสประจำตัวหรือชื่อก็ได้)
+• ส่ง = ลิงก์ส่งงาน`;
 
 class Err extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const bad = (m, c = 400) => { throw new Err(c, m); };
@@ -108,7 +112,7 @@ export function createApp(env = process.env) {
     hero: { type: 'image', url: `${cfg.base}/line/${img}.jpg`, size: 'full', aspectRatio: '2:1', aspectMode: 'cover' },
     body: { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '18px', contents: [{ type: 'box', layout: 'horizontal', contents: [tag(tagText, tagColor), { type: 'filler' }] }, Tx(title, { size: size === 'kilo' ? 'md' : 'lg', weight: 'bold', color: '#0B2545' }), ...lines, ...(chips.length ? [{ type: 'box', layout: 'horizontal', spacing: 'sm', contents: chips }] : []), ...(pct == null ? [] : [bar(pct)])] },
     footer: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: foot } });
-  const FB = new WeakMap(), fbk = (m, t) => (FB.set(m, t), m), plain = ms => ms.map(m => FB.has(m) ? msg(FB.get(m)) : m);
+  const FB = new WeakMap(), fbk = (m, t) => (FB.set(m, t), m), plain = ms => ms.map(m => FB.has(m) ? { ...msg(FB.get(m)), ...(m.quickReply && { quickReply: m.quickReply }) } : m);
   const flex = (altText, contents, fb) => { const m = { type: 'flex', altText: altText.replace(/\s+/g, ' ').slice(0, 390), contents }; FB.set(m, fb || altText); return m; };
   const prog = a => { const n = targets(a), m = missing(a).length; return { n, m, pct: n ? (n - m) / n * 100 : 0 }; };
   const tName = a => a.topic_id ? one('SELECT name FROM topics WHERE id=?', a.topic_id)?.name : null;
@@ -123,20 +127,39 @@ export function createApp(env = process.env) {
     return flex(`#${a.id} ${a.title} กำหนดส่ง ${th(a.due)} ยังไม่ส่ง ${m.length} คน`, bubble({ img: m.length ? 'list' : 'done', tagText: closed ? 'ปิดรับแล้ว' : m.length ? `งาน #${a.id}` : 'ส่งครบแล้ว', tagColor: closed ? '#5D7290' : m.length ? '#0EA5E9' : '#11743A', title: a.title,
       lines: a.detail ? [Tx(a.detail.slice(0, 400), { size: 'sm', color: '#4A5D76', maxLines: 6 })] : [], chips: [chip('กำหนดส่ง', th(a.due)), chip('คะแนนเต็ม', String(a.max))], pct: p.pct,
       foot: [Tx(m.length ? `ยังไม่ส่ง: ${whoText(room, m)}` : 'ส่งครบทุกคนแล้ว เก่งมาก!', { size: 'sm' }), btn('ส่งงาน', roomUrl(room, a), 1)] }), `#${a.id} ${a.title}\nกำหนดส่ง ${th(a.due)} (${when(a)})\nยังไม่ส่ง: ${m.length ? whoText(room, m) : 'ไม่มี'}\n\nส่งงานที่\n${roomUrl(room, a)}`); };
-  const cardList = (room, list) => flex(`งานของห้อง ${room.name} ${list.length} งาน`, { type: 'carousel', contents: list.slice(0, 10).map(a => { const p = prog(a);
+  const cardList = (room, list, head = 'งานของห้อง') => flex(`${head} ${room.name} ${list.length} งาน`, { type: 'carousel', contents: list.slice(0, 10).map(a => { const p = prog(a);
     return bubble({ size: 'kilo', img: p.m ? 'list' : 'done', tagText: when(a), tagColor: now() > a.due ? '#C8161D' : '#0EA5E9', title: `#${a.id} ${a.title}`, lines: [Tx(`ส่งแล้ว ${p.n - p.m}/${p.n} คน`, { size: 'sm', color: '#4A5D76' })], pct: p.pct, foot: [btn('ส่งงาน', roomUrl(room, a), 1), btn('รายละเอียด', `งาน ${a.id}`)] }); }) });
   const cardLink = room => flex(`ส่งงานห้อง ${room.name}: ${roomUrl(room)}`, bubble({ img: 'new', tagText: 'ส่งงาน', tagColor: '#0EA5E9', title: `ส่งงานห้อง ${room.name}`, lines: [Tx('เปิดลิงก์ ใส่รหัสประจำตัว ตรวจชื่อให้ถูก แล้วกดส่งได้เลย', { size: 'sm', color: '#4A5D76' })], foot: [btn('เปิดหน้าส่งงาน', roomUrl(room), 1)] }));
   const cardMissing = (room, l) => flex('สรุปคนที่ยังไม่ส่ง', bubble({ img: l.length ? 'remind' : 'done', tagText: l.length ? 'คนค้าง' : 'เยี่ยมมาก', tagColor: l.length ? '#E0202E' : '#11743A', title: l.length ? 'สรุปคนที่ยังไม่ส่ง' : 'ไม่มีงานค้างเลย เก่งมากทุกคน!',
     lines: l.slice(0, 8).map(([a, y]) => ({ type: 'box', layout: 'vertical', backgroundColor: '#F4F8FC', cornerRadius: '10px', paddingAll: '10px', contents: [Tx(`#${a.id} ${a.title}`, { size: 'sm', weight: 'bold' }), Tx(whoText(room, y), { size: 'xs', color: '#C8161D' })] })),
     foot: [btn('ส่งงาน', roomUrl(room), 1)] }));
   const row = (t, d) => ({ type: 'box', layout: 'horizontal', spacing: 'md', contents: [Tx(t, { size: 'sm', weight: 'bold', color: '#0369A1', flex: 2 }), Tx(d, { size: 'sm', color: '#4A5D76', flex: 5 })] });
-  const cardHelp = room => fbk(flex('เมนูน้องคำแสด', bubble({ img: 'list', tagText: 'เมนู', tagColor: '#0EA5E9', title: room ? `น้องคำแสดช่วยอะไรได้บ้าง` : 'สวัสดี เราน้องคำแสดนะ',
-    lines: room ? [row('งาน', 'ดูงานทั้งหมดของห้อง'), row('งาน 12', 'ดูรายละเอียดงานหมายเลข 12'), row('คนค้าง', 'สรุปคนที่ยังไม่ส่ง'), row('ส่ง', 'ขอลิงก์ส่งงาน'), Tx('แตะปุ่มด้านล่างแทนการพิมพ์ได้เลย', { size: 'xs', color: '#5D7290' })]
+  const grid = (...rows) => rows.map(r => ({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: r.map(([l, t, p]) => ({ ...btn(l, t, p), flex: 1 })) }));
+  const cardHelp = room => fbk(flex('เมนูน้องคำแสด', bubble({ img: 'list', tagText: 'เมนู', tagColor: '#0EA5E9', title: room ? `เมนูห้อง ${room.name}` : 'สวัสดี เราน้องคำแสดนะ',
+    lines: room ? [Tx('แตะปุ่มด้านล่าง หรือพิมพ์คำสั่งเองก็ได้', { size: 'sm', color: '#4A5D76' }), { type: 'box', layout: 'vertical', backgroundColor: '#FFF4E0', cornerRadius: '12px', paddingAll: '10px', contents: [Tx('เช็กงานค้างของตัวเอง', { size: 'sm', weight: 'bold', color: '#9A5300' }), Tx('พิมพ์ เช็ก ตามด้วยเลขที่ รหัสประจำตัว หรือชื่อ เช่น เช็ก 12', { size: 'xs', color: '#9A5300' })] }]
       : [Tx('เชิญเราเข้ากลุ่ม LINE ของห้อง แล้วคุณครูพิมพ์ ผูกห้อง ตามด้วยรหัสจากหน้าเว็บ จากนั้นทุกคนในกลุ่มถามเราได้เลย', { size: 'sm', color: '#4A5D76' })],
-    foot: room ? [btn('ดูงานทั้งหมด', 'งาน', 1), btn('ใครยังไม่ส่ง', 'คนค้าง'), btn('ขอลิงก์ส่งงาน', 'ส่ง')] : [btn('เปิดเว็บน้องคำแสด', cfg.base, 1)] })), HELP);
-  const cardEmpty = room => fbk(flex('ตอนนี้ยังไม่มีงาน', bubble({ img: 'done', tagText: 'ว่างจ้า', tagColor: '#11743A', title: 'ตอนนี้ยังไม่มีงาน', lines: [Tx('ครูสั่งงานเมื่อไร น้องคำแสดจะประกาศในกลุ่มให้ทันที เล่นได้เต็มที่ก่อนนะ', { size: 'sm', color: '#4A5D76' })], foot: [btn('เปิดหน้าส่งงาน', roomUrl(room), 1)] })), `ตอนนี้ยังไม่มีงาน\nหน้าส่งงาน: ${roomUrl(room)}`);
+    foot: room ? grid([['งานวันนี้', 'งานวันนี้', 1], ['งานทั้งหมด', 'งาน']], [['ใกล้ส่ง', 'ใกล้ส่ง'], ['เลยกำหนด', 'เลยกำหนด']], [['งานค้าง', 'งานค้าง'], ['สรุปห้อง', 'สรุป']], [['เช็กงานของฉัน', 'เช็ก'], ['ขอลิงก์ส่งงาน', 'ส่ง']]) : [btn('เปิดเว็บน้องคำแสด', cfg.base, 1)] })), HELP);
+  const cardEmpty = (room, title = 'ตอนนี้ยังไม่มีงาน', text = 'ครูสั่งงานเมื่อไร น้องคำแสดจะประกาศในกลุ่มให้ทันที') => fbk(flex(title, bubble({ img: 'done', tagText: 'ว่างจ้า', tagColor: '#11743A', title, lines: [Tx(text, { size: 'sm', color: '#4A5D76' })], foot: grid([['งานทั้งหมด', 'งาน'], ['เมนู', 'เมนู']]) })), `${title}\n${text}`);
   const cardNotFound = (room, n) => fbk(flex(`ไม่พบงานหมายเลข ${n}`, bubble({ img: 'list', tagText: 'ไม่พบงาน', tagColor: '#5D7290', title: `ไม่พบงานหมายเลข ${n}`, lines: [Tx('ลองดูหมายเลขงานจากรายการทั้งหมดอีกครั้งนะ', { size: 'sm', color: '#4A5D76' })], foot: [btn('ดูงานทั้งหมด', 'งาน', 1)] })), `ไม่พบงานหมายเลข ${n} ในห้องนี้ พิมพ์ งาน เพื่อดูรายการ`);
   const cardHello = () => fbk(flex('สวัสดี น้องคำแสดมาช่วยตามงานแล้ว', bubble({ img: 'new', tagText: 'สวัสดี', tagColor: '#E0202E', title: 'น้องคำแสดมาช่วยตามงานแล้ว!', lines: [Tx('คุณครูพิมพ์ ผูกห้อง ตามด้วยรหัส 6 ตัวจากหน้าตั้งค่าของห้องในเว็บ เช่น ผูกห้อง ABC234', { size: 'sm', color: '#4A5D76' })], foot: [btn('เปิดเว็บน้องคำแสด', cfg.base + '/app', 1)] })), 'สวัสดี น้องคำแสดมาช่วยตามงานแล้ว\nคุณครูกรุณาพิมพ์ ผูกห้อง ตามด้วยรหัสจากหน้าเว็บ เช่น ผูกห้อง ABC234');
+  // งานของนักเรียนคนหนึ่ง (บอกแค่สถานะ ไม่บอกคะแนน)
+  const mine = st => all(`SELECT a.*,b.status FROM assignments a LEFT JOIN subs b ON b.assignment_id=a.id AND b.student_id=? WHERE a.room_id=? AND (a.assign_all<>0 OR EXISTS(SELECT 1 FROM assignees x WHERE x.assignment_id=a.id AND x.student_id=?)) ORDER BY a.due`, st.id, st.room_id, st.id);
+  const SL = { todo: ['ยังไม่ส่ง', '#C8161D'], redo: ['ครูให้แก้', '#9A5300'], sent: ['กำลังตรวจ', '#0369A1'], graded: ['ตรวจแล้ว', '#11743A'] };
+  const cardStudent = (room, st) => { const l = mine(st), pend = l.filter(a => !a.status || a.status === 'redo'), n = l.length - pend.length;
+    const line_ = a => { const [t, c] = SL[a.status || 'todo']; return { type: 'box', layout: 'vertical', backgroundColor: '#F4F8FC', cornerRadius: '10px', paddingAll: '10px', contents: [{ type: 'box', layout: 'horizontal', contents: [Tx(`#${a.id} ${a.title}`, { size: 'sm', weight: 'bold', flex: 4 }), Tx(t, { size: 'xs', weight: 'bold', color: c, align: 'end', flex: 2 })] }, Tx(`กำหนดส่ง ${th(a.due)} · ${when(a)}`, { size: 'xxs', color: '#5D7290' })] }; };
+    return fbk(flex(`เลขที่ ${st.no} ${st.name}: ค้าง ${pend.length} งาน`, bubble({ img: pend.length ? 'remind' : 'done', tagText: `เลขที่ ${st.no}`, tagColor: pend.length ? '#E0202E' : '#11743A', title: st.name,
+      lines: [Tx(pend.length ? `ยังไม่ส่ง ${pend.length} งาน · ส่งแล้ว ${n}/${l.length}` : l.length ? `ส่งครบทุกงานแล้ว ${n}/${l.length} เก่งมาก!` : 'ยังไม่มีงานที่ได้รับมอบหมาย', { size: 'sm', weight: 'bold', color: pend.length ? '#C8161D' : '#11743A' }), ...pend.slice(0, 8).map(line_)], pct: l.length ? n / l.length * 100 : null,
+      foot: [btn(pend.length ? 'ส่งงานเลย' : 'เปิดหน้าส่งงาน', roomUrl(room, pend[0]), 1)] })), `เลขที่ ${st.no} ${st.name}\n` + (pend.length ? pend.map(a => `#${a.id} ${a.title} (${when(a)})`).join('\n') : 'ส่งครบแล้ว') + `\n\nส่งงานที่\n${roomUrl(room)}`); };
+  const cardAsk = () => fbk(flex('เช็กงานของฉัน', bubble({ img: 'list', tagText: 'เช็กงานของฉัน', tagColor: '#0EA5E9', title: 'อยากรู้ว่าค้างงานอะไร?', lines: [Tx('พิมพ์ เช็ก ตามด้วยอย่างใดอย่างหนึ่ง', { size: 'sm', color: '#4A5D76' }), row('เลขที่', 'เช็ก 12'), row('รหัส', 'เช็ก 20251'), row('ชื่อ', 'เช็ก ภูผา')], foot: grid([['งานค้างทั้งห้อง', 'งานค้าง'], ['เมนู', 'เมนู']]) })), 'พิมพ์ เช็ก ตามด้วยเลขที่ รหัสประจำตัว หรือชื่อ เช่น เช็ก 12');
+  const cardPick = (q, l) => fbk(flex(`พบ ${l.length} คนที่ชื่อมีคำว่า ${q}`, bubble({ img: 'list', tagText: 'เลือกคน', tagColor: '#0EA5E9', title: `พบ ${l.length} คน เลือกให้หน่อยนะ`, foot: l.slice(0, 6).map(st => btn(`${st.no}. ${st.name}`.slice(0, 20), `เช็ก ${st.no}`)) })), `พบหลายคน พิมพ์ เช็ก ตามด้วยเลขที่:\n` + l.map(st => `${st.no}. ${st.name}`).join('\n'));
+  const cardSummary = room => { const as = all('SELECT * FROM assignments WHERE room_id=?', room.id); let tot = 0, got = 0, late = 0; for (const a of as) { const p = prog(a); tot += p.n; got += p.n - p.m; if (now() > a.due && p.m) late++; }
+    const open_ = as.filter(a => now() <= a.due).length, n = one('SELECT count(*) n FROM students WHERE room_id=?', room.id).n;
+    return fbk(flex(`สรุปห้อง ${room.name}`, bubble({ img: 'list', tagText: 'สรุปห้อง', tagColor: '#0EA5E9', title: `ห้อง ${room.name}`, chips: [chip('นักเรียน', `${n} คน`), chip('งานทั้งหมด', `${as.length} งาน`)], lines: [{ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [chip('เปิดรับอยู่', `${open_} งาน`), chip('เลยกำหนดค้าง', `${late} งาน`, late ? '#C8161D' : '#11743A')] }, Tx(`ส่งงานแล้วรวม ${tot ? Math.round(got / tot * 100) : 0}% (${got}/${tot} ชิ้น)`, { size: 'sm', weight: 'bold' })], pct: tot ? got / tot * 100 : 0, foot: grid([['งานค้าง', 'งานค้าง', 1], ['ใกล้ส่ง', 'ใกล้ส่ง']]) })), `สรุปห้อง ${room.name}: งาน ${as.length} · ส่งแล้ว ${got}/${tot} · เลยกำหนดค้าง ${late}`); };
+  const findSt = (room, q, kind) => { q = q.trim().replace(/^#/, ''); const S = all('SELECT * FROM students WHERE room_id=? ORDER BY no', room.id);
+    if (kind !== 'name' && /^\d+$/.test(q)) { const byNo = S.find(s => s.no === Number(q)), byCode = S.find(s => (s.code || '').toLowerCase() === q.toLowerCase()); return kind === 'code' ? [byCode].filter(Boolean) : kind === 'no' ? [byNo].filter(Boolean) : [q.length <= 3 ? byNo || byCode : byCode || byNo].filter(Boolean); }
+    const c = S.find(s => s.code && s.code.toLowerCase() === q.toLowerCase()); if (c) return [c];
+    const k = q.replace(/\s/g, ''); return k.length < 2 ? [] : S.filter(s => s.name.replace(/\s/g, '').includes(k)); };
+  const QR = [['เมนู', 'เมนู'], ['งานวันนี้', 'งานวันนี้'], ['งานค้าง', 'งานค้าง'], ['ใกล้ส่ง', 'ใกล้ส่ง'], ['เช็กงานของฉัน', 'เช็ก'], ['ส่งงาน', 'ส่ง']].map(([l, t]) => ({ type: 'action', action: { type: 'message', label: l, text: t } }));
 
   const queue = (room, a, kind, at) => {
     const dm = kind === 'remind' && room.mode === 'dm' ? 1 : 0;
@@ -255,22 +278,37 @@ export function createApp(env = process.env) {
           run('UPDATE rooms SET group_id=?,members=?,link_code=? WHERE id=?', group, n, code6(), r.id); room = one('SELECT * FROM rooms WHERE id=?', r.id);
           say(`ผูกกับห้อง ${r.name} เรียบร้อย\nพิมพ์ งาน, ส่ง หรือ คนค้าง เพื่อถามน้องคำแสดได้เลย`); out.push(cardLink(room));
         }
-      } else if (room && /^(งาน|งานค้าง|เช็[กค]งาน|งานทั้งหมด)$/.test(t)) {
-        const l = all('SELECT * FROM assignments WHERE room_id=? AND due>=? ORDER BY due LIMIT 12', room.id, now(-14 * 864e5));
-        if (l.length) out.push(fbk(cardList(room, l), `งานของห้อง ${room.name}\n` + l.map(a => `#${a.id} ${a.title} (${when(a)})`).join('\n') + `\n\nส่งงานที่\n${roomUrl(room)}`)); else out.push(cardEmpty(room));
+      } else if ((room || dm) && /^(เมนู|วิธีใช้|ช่วยเหลือ|help|คำสั่ง)$/i.test(t)) out.push(cardHelp(room));
+      else if (room && /^(งาน|งานทั้งหมด|เช็[กค]งาน|ดูงาน)$/.test(t)) {
+        const l = all('SELECT * FROM assignments WHERE room_id=? ORDER BY (due<?) , CASE WHEN due<? THEN -julianday(due) ELSE julianday(due) END LIMIT 10', room.id, now(), now()), n = one('SELECT count(*) n FROM assignments WHERE room_id=?', room.id).n;
+        out.push(l.length ? fbk(cardList(room, l, n > 10 ? `งาน 10 จาก ${n} งาน ห้อง` : 'งานทั้งหมด ห้อง'), `งานของห้อง ${room.name}\n` + l.map(a => `#${a.id} ${a.title} (${when(a)})`).join('\n') + `\n\nส่งงานที่\n${roomUrl(room)}`) : cardEmpty(room));
+      } else if (room && /^(งานวันนี้|วันนี้|งานใหม่)$/.test(t)) {
+        const l = all('SELECT * FROM assignments WHERE room_id=? AND substr(created,1,10)=? ORDER BY due LIMIT 10', room.id, today());
+        out.push(l.length ? fbk(cardList(room, l, 'งานที่ครูสั่งวันนี้ ห้อง'), 'งานวันนี้\n' + l.map(a => `#${a.id} ${a.title} ส่ง ${th(a.due)}`).join('\n') + `\n\nส่งงานที่\n${roomUrl(room)}`) : cardEmpty(room, 'วันนี้ครูยังไม่ได้สั่งงาน', 'ถ้ามีงานใหม่ น้องคำแสดจะประกาศในกลุ่มทันที'));
+      } else if (room && /^(ใกล้ส่ง|ใกล้กำหนด|งานใกล้ส่ง|ส่งพรุ่งนี้)$/.test(t)) {
+        const l = all('SELECT * FROM assignments WHERE room_id=? AND due>=? AND due<=? ORDER BY due LIMIT 10', room.id, now(), now(3 * 864e5));
+        out.push(l.length ? fbk(cardList(room, l, 'งานใกล้ครบกำหนด ห้อง'), 'งานใกล้ส่ง\n' + l.map(a => `#${a.id} ${a.title} (${when(a)})`).join('\n')) : cardEmpty(room, 'ไม่มีงานที่ใกล้ครบกำหนด', 'ภายใน 3 วันนี้ยังไม่มีงานต้องรีบส่ง'));
+      } else if (room && /^(เลยกำหนด|งานเลยกำหนด|เกินกำหนด)$/.test(t)) {
+        const l = all('SELECT * FROM assignments WHERE room_id=? AND due<? ORDER BY due DESC', room.id, now()).filter(a => missing(a).length).slice(0, 10);
+        out.push(l.length ? fbk(cardList(room, l, 'งานเลยกำหนดที่ยังค้าง ห้อง'), 'งานเลยกำหนด\n' + l.map(a => `#${a.id} ${a.title} ค้าง ${missing(a).length} คน`).join('\n')) : cardEmpty(room, 'ไม่มีงานเลยกำหนดค้างเลย', 'ทุกคนส่งงานที่เลยกำหนดครบแล้ว เยี่ยมมาก!'));
       } else if (room && (x = t.match(/^(งาน|ส่ง|ส่งงาน) ?#?(\d{1,9})$/))) {
         const a = one('SELECT * FROM assignments WHERE id=? AND room_id=?', Number(x[2]), room.id);
-        if (!a) out.push(cardNotFound(room, x[2]));
-        else out.push(cardDetail(room, a));
-      } else if (room && /^(คนค้าง|ใครค้าง|ใครยังไม่ส่ง)$/.test(t)) {
+        out.push(a ? cardDetail(room, a) : cardNotFound(room, x[2]));
+      } else if (room && /^(งานค้าง|คนค้าง|ใครค้าง|ใครไม่ส่ง|ใครยังไม่ส่ง)$/.test(t)) {
         const l = all('SELECT * FROM assignments WHERE room_id=? ORDER BY due DESC LIMIT 10', room.id).map(a => [a, missing(a)]).filter(y => y[1].length);
         out.push(fbk(cardMissing(room, l), l.length ? 'สรุปคนที่ยังไม่ส่ง\n' + l.map(([a, y]) => `#${a.id} ${a.title}: ${whoText(room, y)}`).join('\n') + `\n\nส่งงานที่\n${roomUrl(room)}` : 'ไม่มีงานค้าง เก่งมากทุกคน!'));
-      } else if (room && /^(ส่ง|ส่งงาน|ลิง[กค]์|ลิง[กค]์ส่งงาน)$/.test(t)) out.push(cardLink(room));
-      else if ((room || dm) && /^(วิธีใช้|ช่วยเหลือ|เมนู|help)$/i.test(t)) out.push(cardHelp(room));
+      } else if (room && /^(สรุป|ภาพรวม|สรุปห้อง)$/.test(t)) out.push(cardSummary(room));
+      else if (room && /^(ส่ง|ส่งงาน|ลิง[กค]์|ลิง[กค]์ส่งงาน)$/.test(t)) out.push(cardLink(room));
+      else if (room && /^(เช็[กค]|เช็[กค]งานของฉัน|งานของฉัน|ของฉัน|ตรวจสอบ)$/.test(t)) out.push(cardAsk());
+      else if (room && ((x = t.match(/^(?:เช็[กค]|ค้น|หา|ตรวจสอบ|งานของ) ?(.{1,60})$/)) || (x = t.match(/^(เลขที่|รหัส|ชื่อ) ?(.{1,60})$/)) && (x = [x[0], x[2], { 'เลขที่': 'no', 'รหัส': 'code', 'ชื่อ': 'name' }[x[1]]]))) {
+        const l = findSt(room, x[1], x[2]);
+        out.push(l.length === 1 ? cardStudent(room, l[0]) : l.length ? cardPick(x[1], l) : fbk(flex('ไม่พบนักเรียน', bubble({ img: 'list', tagText: 'ไม่พบ', tagColor: '#5D7290', title: `ไม่พบ "${x[1]}" ในห้องนี้`, lines: [Tx('ลองพิมพ์ เช็ก ตามด้วยเลขที่ รหัสประจำตัว หรือชื่อเล่นที่ครูบันทึกไว้', { size: 'sm', color: '#4A5D76' })], foot: grid([['เมนู', 'เมนู']]) })), `ไม่พบ ${x[1]} ในห้องนี้`));
+      } else if (room && /^\d{1,12}$/.test(t)) { const l = findSt(room, t); if (l.length === 1) out.push(cardStudent(room, l[0])); }
       else if (dm) out.push(cardHelp(null));
     }
     const due = room && ev.replyToken ? takeDue(room) : [];
     const messages = [...out, ...due.map(d => d.m)].slice(0, 5);
+    if (room && messages.length) messages[messages.length - 1].quickReply = { items: QR };
     if (!messages.length || !ev.replyToken) return;
     try { try { await line(cfg.api + '/v2/bot/message/reply', { replyToken: ev.replyToken, messages }); } catch (e) { if (e.status !== 400) throw e; console.error('การ์ดไม่ผ่าน ส่งเป็นข้อความแทน:', e.message); await line(cfg.api + '/v2/bot/message/reply', { replyToken: ev.replyToken, messages: plain(messages) }); } due.forEach(d => sent(d.o, 'reply')); }
     catch (e) { due.forEach(d => run(`UPDATE outbox SET state='wait' WHERE id=?`, d.o.id)); console.error('ตอบกลับไม่สำเร็จ:', e.message); }
