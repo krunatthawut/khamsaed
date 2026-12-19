@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ระบบติดตามเงินยืมทางราชการ | โรงเรียนพิมานพิทยาสรรค์</title>
+<meta name="description" content="ระบบติดตามเงินยืมทางราชการ กลุ่มบริหารงบประมาณ โรงเรียนพิมานพิทยาสรรค์">
+<meta name="theme-color" content="#238bf3">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="เงินยืมราชการ">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="application-name" content="เงินยืมราชการ">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme: light;
+  /* ฟ้า */
+  --sky-50:#f3f9ff; --sky-100:#e3f1ff; --sky-200:#c8e3ff; --sky-300:#9ccdff; --sky-400:#5aaeff; --sky-500:#2a8cf5; --sky-600:#1472e0; --sky-700:#0d57b8; --sky-800:#0a428f;
+  --navy-950:#06214d; --navy-900:#0a2a5e; --navy-800:#0d3a78; --navy-700:#134a94;
+  --blue-600:#1472e0; --blue-500:#2a8cf5; --blue-100:#e3f1ff;
+  /* เงิน */
+  --silver-50:#fbfcfe; --silver-100:#f1f4f9; --silver-200:#e2e8f0; --silver-300:#cbd5e1; --silver-400:#a9b6c8; --silver-600:#66758a;
+  --ink:#0c1f3d; --ink-2:#4a5b75;
+  /* ทอง */
+  --gold-200:#fbe49a; --gold-300:#f2cd62; --gold-500:#cf9c1a; --gold-600:#a97b0c; --gold-700:#7d5a08;
+  --red-600:#d02a33; --red-700:#a51d25; --red-100:#fde8ea;
+  --green-600:#1f9d62; --green-800:#0f6b42; --green-100:#e3f6ec;
+  --amber-500:#f2b705; --amber-800:#7a5500; --amber-100:#fff3cc;
+  --radius:18px;
+  --font:'Noto Sans Thai','Sarabun',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-head:'Prompt','Noto Sans Thai',system-ui,sans-serif;
+  /* พื้นผิวโลหะเงา (ไล่สีแบบมีเส้นสะท้อนกลางแถบ เหมือนกระจก/โครเมียม) */
+  --gold-grad:linear-gradient(180deg,#fff3b8 0%,#f6d878 36%,#dcae2c 52%,#f3cf62 100%);
+  --sky-grad:linear-gradient(180deg,#5db4ff 0%,#2a8cf5 48%,#1472e0 52%,#1b82f2 100%);
+  --silver-grad:linear-gradient(180deg,#ffffff 0%,#f1f4f9 48%,#e2e8f0 52%,#eef2f8 100%);
+  --gloss:linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.14) 52%,rgba(255,255,255,0) 53%);
+  --edge:linear-gradient(145deg,rgba(255,255,255,.98),rgba(242,205,98,.65) 38%,rgba(42,140,245,.5) 74%,rgba(255,255,255,.85));
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; min-height:100vh; display:flex; flex-direction:column;
+  font-family:var(--font); font-size:16px; line-height:1.6; color:var(--ink);
+  background:#e6f2ff;
+}
+/* พื้นหลังอยู่บนเลเยอร์ fixed แยกต่างหาก (ไม่ใช้ background-attachment:fixed เพราะทำให้เลื่อนหน้ากระตุก) */
+body::before{
+  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:
+    radial-gradient(760px 460px at 6% -4%, rgba(90,174,255,.55), transparent 62%),
+    radial-gradient(700px 440px at 100% 2%, rgba(243,205,98,.42), transparent 62%),
+    radial-gradient(900px 560px at 50% 112%, rgba(42,140,245,.28), transparent 62%),
+    repeating-linear-gradient(115deg, rgba(255,255,255,0) 0 90px, rgba(255,255,255,.24) 90px 140px, rgba(255,255,255,0) 140px 260px),
+    linear-gradient(180deg,#f4faff 0%,#dcecff 55%,#cfe3fb 100%);
+}
+h1,h2,h3{font-family:var(--font-head); margin:0; line-height:1.3; letter-spacing:-.01em}
+button,input,select,textarea{font:inherit; color:inherit}
+a{color:var(--sky-600)}
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid var(--gold-500); outline-offset:2px; border-radius:8px}
+.skip{position:absolute;left:-999px;top:8px;background:#fff;padding:8px 14px;border-radius:10px;z-index:200}
+.skip:focus{left:8px}
+
+/* ---------- Header (ฟ้าเงา + แถบสะท้อนแสง + เส้นทอง) ---------- */
+.site-head{
+  position:sticky; top:0; z-index:50; overflow:hidden; isolation:isolate;
+  background:linear-gradient(180deg,#4eaaff 0%,#238bf3 46%,#1469d8 100%);
+  box-shadow:0 12px 28px -14px rgba(13,87,184,.7), inset 0 1px 0 rgba(255,255,255,.75);
+}
+.site-head::before{            /* ฝากระจกด้านบน (gloss) */
+  content:""; position:absolute; left:0; right:0; top:0; height:52%; z-index:-1; pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.12));
+}
+.site-head::after{             /* เส้นทองด้านล่าง */
+  content:""; position:absolute; left:0; right:0; bottom:0; height:4px; z-index:1;
+  background:linear-gradient(90deg,#a97b0c,#f6d878,#fffbe0,#f6d878,#a97b0c);
+}
+.sheen{                        /* แสงสะท้อนวิ่งผ่านหัวเว็บ (เคลื่อนด้วย transform เท่านั้น) */
+  position:absolute; top:0; bottom:0; left:0; width:30%; z-index:-1; pointer-events:none; will-change:transform;
+  background:linear-gradient(100deg,transparent 0%,rgba(255,255,255,.55) 50%,transparent 100%);
+  transform:translateX(-120%) skewX(-18deg); animation:sheen 7s ease-in-out 1.2s infinite;
+}
+@keyframes sheen{0%{transform:translateX(-120%) skewX(-18deg)}38%,100%{transform:translateX(420%) skewX(-18deg)}}
+.wrap{width:100%; max-width:1180px; margin:0 auto; padding:0 16px}
+.head-in{display:flex; align-items:center; gap:14px; padding-block:10px 14px; flex-wrap:wrap}
+.brand{display:flex; align-items:center; gap:12px; text-decoration:none; color:#fff; min-width:0; flex:1 1 280px}
+.brand img{
+  width:54px; height:54px; object-fit:contain; flex:none; padding:4px; border-radius:50%;
+  background:radial-gradient(circle at 35% 28%,#fff,#eaf3ff 70%); box-shadow:0 0 0 2px rgba(246,216,120,.95), 0 6px 14px rgba(6,33,77,.35), inset 0 -3px 6px rgba(20,114,224,.18);
+}
+.brand b{display:block; font-family:var(--font-head); font-weight:600; font-size:1.08rem; line-height:1.25; text-shadow:0 1px 2px rgba(6,33,77,.45)}
+.brand small{display:block; color:#e4f1ff; font-size:.8rem; line-height:1.35; text-shadow:0 1px 1px rgba(6,33,77,.35)}
+.nav{display:flex; gap:6px; align-items:center; flex-wrap:wrap}
+.nav a,.nav button{
+  display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:8px 15px;
+  border-radius:999px; border:1px solid rgba(255,255,255,.55); background:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,.14));
+  color:#fff; text-decoration:none; font-weight:500; font-size:.95rem; cursor:pointer; text-shadow:0 1px 1px rgba(6,33,77,.3);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6); transition:background .2s, transform .2s, border-color .2s;
+}
+.nav a:hover,.nav button:hover{background:linear-gradient(180deg,rgba(255,255,255,.6),rgba(255,255,255,.26)); border-color:#fff4c0; transform:translateY(-1px)}
+.nav a[aria-current="page"]{
+  color:#4a3400; border-color:rgba(255,255,255,.8); font-weight:600; background:var(--gold-grad); text-shadow:none;
+  box-shadow:0 6px 14px -6px rgba(125,90,8,.9), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.nav svg{width:18px; height:18px; flex:none}
+.who{color:#fff; font-size:.85rem; padding:0 6px; text-shadow:0 1px 1px rgba(6,33,77,.4)}
+
+/* ---------- Layout ---------- */
+main{flex:1; padding:26px 0 40px}
+.view{animation:rise .4s cubic-bezier(.2,.7,.2,1) both}
+@keyframes rise{from{opacity:0; transform:translateY(8px)}to{opacity:1; transform:none}}
+.eyebrow{display:inline-flex; align-items:center; gap:8px; font-size:.82rem; font-weight:600; color:var(--gold-700); letter-spacing:.3px}
+.eyebrow::before{content:""; width:28px; height:4px; border-radius:4px; background:var(--gold-grad); box-shadow:0 1px 3px rgba(125,90,8,.4)}
+.page-title{font-size:clamp(1.5rem,3.6vw,2.2rem); font-weight:700; margin:6px 0 4px; letter-spacing:-.015em;
+  background:linear-gradient(95deg,#0a2a5e 0%,#0d57b8 55%,#2a8cf5 100%); -webkit-background-clip:text; background-clip:text; color:transparent}
+.lead{color:var(--ink-2); margin:0 0 18px; max-width:68ch}
+
+/* ---------- Glass card (กระจกเงา: ขอบไล่สี + ไฮไลต์บน + แถบสะท้อนเฉียง) ---------- */
+.glass{
+  position:relative; border-radius:var(--radius);
+  background:
+    linear-gradient(115deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.7) 42%, rgba(255,255,255,0) 52%),
+    linear-gradient(160deg, #ffffff 0%, #f3f9ff 46%, #e6f2ff 100%);
+  box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 rgba(20,114,224,.1), 0 20px 40px -22px rgba(13,87,184,.5), 0 2px 6px rgba(13,87,184,.08);
+}
+.glass::before{
+  content:""; position:absolute; inset:0; border-radius:inherit; padding:1.5px; pointer-events:none; background:var(--edge);
+  -webkit-mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude;
+}
+.pad{padding:20px}
+@media(min-width:720px){.pad{padding:26px}}
+
+/* ---------- Summary tiles ---------- */
+.tiles{display:grid; grid-template-columns:repeat(2,1fr); gap:12px; margin:0 0 18px}
+@media(min-width:900px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tile{
+  text-align:left; border:0; cursor:pointer; padding:16px 16px 14px 22px; overflow:hidden;
+  transition:transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s;
+}
+.tile::after{                  /* แสงกวาดผ่านการ์ดตอนชี้ */
+  content:""; position:absolute; top:0; bottom:0; left:0; width:45%; pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.85),transparent);
+  transform:translateX(-130%) skewX(-18deg); transition:transform .8s ease;
+}
+.tile:not(.static):hover::after{transform:translateX(330%) skewX(-18deg)}
+.tile.static{cursor:default}
+.tile:not(.static):hover{transform:translateY(-3px)}
+.tile[aria-pressed="true"]{box-shadow:inset 0 1px 0 #fff, 0 0 0 3px var(--gold-500), 0 20px 40px -20px rgba(13,87,184,.55)}
+.tile .bar{position:absolute; left:0; top:0; bottom:0; width:8px; box-shadow:inset -1px 0 0 rgba(255,255,255,.5)}
+.tile .n{display:block; font-family:var(--font-head); font-weight:700; font-size:1.9rem; line-height:1.1; color:var(--navy-900); font-variant-numeric:tabular-nums}
+.tile .t{display:block; font-weight:600; font-size:.92rem}
+.tile .h{display:block; color:var(--ink-2); font-size:.78rem; line-height:1.35; margin-top:2px}
+.tile.g .bar{background:linear-gradient(180deg,#5fe0a3,#1f9d62 50%,#2bb673)}
+.tile.y .bar{background:linear-gradient(180deg,#ffe27a,#f2b705 50%,#ffc933)}
+.tile.r .bar{background:linear-gradient(180deg,#ff8088,#d02a33 50%,#e24650)}
+.tile.k .bar{background:var(--gold-grad)}
+.tile.g{background:radial-gradient(240px 120px at 100% 0,rgba(95,224,163,.28),transparent 70%),linear-gradient(160deg,#fff,#f1fbf6)}
+.tile.y{background:radial-gradient(240px 120px at 100% 0,rgba(255,213,74,.34),transparent 70%),linear-gradient(160deg,#fff,#fffaeb)}
+.tile.r{background:radial-gradient(240px 120px at 100% 0,rgba(240,106,114,.26),transparent 70%),linear-gradient(160deg,#fff,#fff3f4)}
+.tile.k{background:radial-gradient(240px 120px at 100% 0,rgba(90,174,255,.3),transparent 70%),linear-gradient(160deg,#fff,#eef6ff)}
+.tile.k .n{font-size:1.45rem; padding-top:4px}
+
+/* ---------- Toolbar ---------- */
+.toolbar{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px}
+.search{position:relative; flex:1 1 260px; max-width:440px}
+.search svg{position:absolute; left:14px; top:50%; transform:translateY(-50%); width:19px; height:19px; color:var(--sky-600); pointer-events:none}
+.search input[type=search]{padding-left:44px}
+.meta{margin-left:auto; color:var(--ink-2); font-size:.85rem; display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+
+/* ---------- Inputs ---------- */
+label.l{display:block; font-weight:600; font-size:.92rem; margin:0 0 6px; color:var(--navy-800)}
+label.l .req{color:var(--red-600); margin-left:3px}
+.hint{font-size:.8rem; color:var(--ink-2); margin-top:5px}
+.linkbtn{background:none; border:0; padding:0; color:var(--sky-600); font:inherit; font-weight:600; text-decoration:underline; cursor:pointer}
+.tag-filter{margin-top:10px}
+input[type=text],input[type=password],input[type=search],select,textarea,.date-btn{
+  width:100%; min-height:46px; padding:10px 14px; border-radius:12px; font-size:1rem;
+  border:1px solid var(--sky-200); background:linear-gradient(180deg,#fff,#f4f9ff);
+  box-shadow:inset 0 1px 2px rgba(13,87,184,.08), 0 1px 0 #fff; transition:border-color .2s, box-shadow .2s; text-align:left;
+}
+input:hover,select:hover,textarea:hover,.date-btn:hover{border-color:var(--sky-400)}
+input:focus,select:focus,textarea:focus{outline:none; border-color:var(--sky-500); box-shadow:0 0 0 4px rgba(42,140,245,.22)}
+input.bad,select.bad,textarea.bad,.date-btn.bad{border-color:var(--red-600); box-shadow:0 0 0 3px rgba(208,42,51,.16)}
+select{
+  appearance:none; -webkit-appearance:none; padding-right:40px; cursor:pointer;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231472e0' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center, linear-gradient(180deg,#fff,#f4f9ff);
+}
+textarea{min-height:92px; resize:vertical}
+.date-btn{display:flex; align-items:center; gap:10px; cursor:pointer}
+.date-btn svg{width:19px; height:19px; color:var(--sky-600); flex:none}
+.date-btn .ph{color:var(--silver-600)}
+.money{display:flex; align-items:center; gap:10px}
+.money input{text-align:right; font-variant-numeric:tabular-nums; font-weight:600}
+.money span{color:var(--ink-2); font-size:.9rem; flex:none; width:2.2rem}
+.err-msg{color:var(--red-700); font-size:.82rem; margin-top:5px}
+.check{display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; font-weight:500}
+.check input{width:22px; height:22px; accent-color:var(--sky-600); cursor:pointer; flex:none}
+
+/* ---------- Buttons (โครเมียมเงา) ---------- */
+.btn{
+  position:relative; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:46px; padding:10px 22px; border-radius:999px; border:1px solid transparent; cursor:pointer;
+  font-weight:600; font-size:1rem; text-decoration:none; transition:transform .18s, box-shadow .25s, filter .2s;
+}
+.btn svg{width:18px; height:18px; flex:none}
+.btn:active{transform:scale(.97)}
+.btn[disabled]{opacity:.6; cursor:not-allowed}
+.btn.gold{color:#4a3400; background:var(--gold-grad); border-color:rgba(255,255,255,.7); box-shadow:0 10px 20px -10px rgba(125,90,8,.95), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -2px 0 rgba(169,123,12,.25)}
+.btn.blue{color:#fff; background:var(--sky-grad); border-color:rgba(255,255,255,.55); text-shadow:0 1px 1px rgba(6,33,77,.4); box-shadow:0 10px 20px -10px rgba(13,87,184,.95), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -2px 0 rgba(6,33,77,.18)}
+.btn.red{color:#fff; background:linear-gradient(180deg,#ff7d85 0%,#d02a33 48%,#b21f27 52%,#c9252d 100%); border-color:rgba(255,255,255,.5); text-shadow:0 1px 1px rgba(80,0,5,.4); box-shadow:0 10px 20px -10px rgba(165,29,37,.9), inset 0 1px 0 rgba(255,255,255,.6)}
+.btn.ghost{color:var(--navy-800); background:var(--silver-grad); border-color:var(--silver-300); box-shadow:inset 0 1px 0 #fff, 0 2px 4px rgba(13,87,184,.08)}
+.btn.sm{min-height:40px; padding:6px 14px; font-size:.9rem}
+.btn.gold::after,.btn.blue::after,.btn.red::after{
+  content:""; position:absolute; top:0; bottom:0; left:0; width:40%; pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);
+  transform:translateX(-160%) skewX(-20deg); transition:transform .7s;
+}
+.btn.gold:hover::after,.btn.blue:hover::after,.btn.red:hover::after{transform:translateX(330%) skewX(-20deg)}
+.btn:hover:not([disabled]){filter:brightness(1.05) saturate(1.05)}
+.spin{width:18px; height:18px; border-radius:50%; border:3px solid rgba(255,255,255,.4); border-top-color:#fff; animation:sp .8s linear infinite}
+.btn.gold .spin{border-color:rgba(74,52,0,.25); border-top-color:#4a3400}
+@keyframes sp{to{transform:rotate(360deg)}}
+.icon-btn{
+  display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border-radius:12px;
+  border:1px solid var(--sky-200); background:var(--silver-grad); color:var(--sky-700); cursor:pointer; transition:transform .2s, border-color .2s;
+  box-shadow:inset 0 1px 0 #fff, 0 2px 4px rgba(13,87,184,.08);
+}
+.icon-btn:hover{border-color:var(--sky-500); transform:translateY(-1px)}
+.icon-btn.danger{color:var(--red-700)}
+.icon-btn.danger:hover{border-color:var(--red-600)}
+.icon-btn svg{width:19px; height:19px}
+
+/* ---------- Table ---------- */
+.tbl-wrap{overflow:hidden; border-radius:var(--radius)}
+table{width:100%; border-collapse:collapse}
+thead{background:var(--sky-grad)}
+thead th{
+  text-align:left; padding:14px 16px; font-family:var(--font-head); font-weight:600; font-size:.95rem; color:#fff;
+  background:transparent; border-bottom:4px solid var(--gold-300); white-space:nowrap; text-shadow:0 1px 1px rgba(6,33,77,.4);
+}
+thead th.num,td.num{text-align:right}
+tbody td{padding:14px 16px; border-bottom:1px solid var(--sky-100); vertical-align:middle}
+tbody tr{background:rgba(255,255,255,.8); transition:background .15s}
+tbody tr:nth-child(even){background:rgba(236,245,255,.8)}
+tbody tr:hover{background:#dcedff}
+tbody tr:last-child td{border-bottom:0}
+td.num{font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap}
+.who-cell b{display:block; font-weight:600}
+.who-cell small{color:var(--ink-2)}
+.sub{display:block; color:var(--ink-2); font-size:.8rem}
+.empty{padding:46px 20px; text-align:center; color:var(--ink-2)}
+.empty svg{width:46px; height:46px; color:var(--gold-500); margin-bottom:8px}
+.sk{position:relative; overflow:hidden; height:16px; border-radius:8px; background:#e1ecf8}
+.sk::after{content:""; position:absolute; inset:0; background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent); transform:translateX(-100%); animation:sh 1.3s linear infinite}
+@keyframes sh{to{transform:translateX(100%)}}
+
+.badge{display:inline-flex; align-items:flex-start; gap:8px; padding:6px 13px 6px 11px; border-radius:14px; font-weight:600; font-size:.88rem; line-height:1.35; border:1px solid transparent; box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+.badge i{position:relative; width:10px; height:10px; border-radius:50%; margin-top:6px; flex:none}
+.badge small{display:block; font-weight:500; font-size:.78rem}
+.badge.green{background:linear-gradient(180deg,#f0fbf5,var(--green-100)); color:var(--green-800); border-color:#b8e6cf}
+.badge.green i{background:var(--green-600); box-shadow:0 0 0 3px rgba(31,157,98,.2)}
+.badge.yellow{background:linear-gradient(180deg,#fffbe8,var(--amber-100)); color:var(--amber-800); border-color:#f3dc8a}
+.badge.yellow i{background:var(--amber-500); box-shadow:0 0 0 3px rgba(242,183,5,.28)}
+.badge.red{background:linear-gradient(180deg,#fff3f4,var(--red-100)); color:var(--red-700); border-color:#f5b9be}
+.badge.red i{background:var(--red-600); box-shadow:0 0 0 3px rgba(208,42,51,.2)}
+.badge.red i::after{content:""; position:absolute; inset:0; border-radius:50%; background:var(--red-600); opacity:.45; animation:ping 1.8s ease-out infinite}
+@keyframes ping{to{transform:scale(2.6); opacity:0}}
+.chip{display:inline-block; padding:2px 10px; border-radius:999px; font-size:.78rem; font-weight:600}
+.chip.admin{background:var(--red-100); color:var(--red-700)}
+.chip.staff{background:var(--sky-100); color:var(--navy-700)}
+.chip.off{background:var(--silver-200); color:var(--silver-600)}
+
+@media(max-width:760px){
+  table.rt thead{display:none}
+  table.rt,.rt tbody,.rt tr,.rt td{display:block; width:100%}
+  .rt tbody tr,.rt tbody tr:nth-child(even){margin:10px 0; padding:10px 14px; border:1px solid var(--sky-200); border-radius:16px; background:#fff; box-shadow:0 8px 18px -12px rgba(13,87,184,.4)}
+  .rt tbody td{display:flex; gap:12px; justify-content:space-between; align-items:flex-start; padding:7px 0; border:0; text-align:right}
+  .rt tbody td::before{content:attr(data-label); flex:0 0 38%; text-align:left; font-weight:600; color:var(--ink-2); font-size:.85rem}
+  .rt td.num{text-align:right}
+  .tbl-wrap{background:transparent}
+  .rt .who-cell{text-align:right}
+}
+
+/* ---------- Forms ---------- */
+.form-grid{display:grid; gap:16px; grid-template-columns:1fr}
+@media(min-width:720px){.form-grid.c2{grid-template-columns:1fr 1fr}.form-grid .full{grid-column:1/-1}}
+.step{margin-bottom:18px}
+.step h2{display:flex; align-items:center; gap:12px; font-size:1.1rem; color:var(--navy-900); margin-bottom:16px}
+.step h2 span{
+  display:grid; place-items:center; width:36px; height:36px; border-radius:50%; flex:none;
+  background:var(--gold-grad); color:#4a3400; font-weight:700; border:1px solid rgba(255,255,255,.8);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), 0 6px 12px -5px rgba(125,90,8,.9);
+}
+.items{display:grid; gap:12px}
+.item{display:grid; grid-template-columns:1fr; gap:6px; align-items:center}
+@media(min-width:620px){.item{grid-template-columns:minmax(0,1fr) 220px}}
+.item .nm{font-weight:500}
+.item .extra{grid-column:1/-1}
+.total{
+  position:relative; overflow:hidden; margin-top:18px; padding:18px 20px; border-radius:16px; color:#fff;
+  background:linear-gradient(135deg,#3a99fb 0%,#1472e0 55%,#0d57b8 100%); border:1.5px solid var(--gold-300);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7), 0 16px 28px -16px rgba(13,87,184,.8);
+}
+.total::before{content:""; position:absolute; left:0; right:0; top:0; height:48%; pointer-events:none; background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.04))}
+.total>*{position:relative}
+.total .a{font-family:var(--font-head); font-weight:700; font-size:clamp(1.3rem,3vw,1.8rem); background:linear-gradient(180deg,#fff9d6,#f6d878 55%,#e3b53a); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 1px 1px rgba(6,33,77,.45))}
+.total .tx{color:#eaf4ff; margin-top:2px}
+.due{margin-top:14px; padding:12px 16px; border-radius:14px; background:linear-gradient(180deg,#f3f9ff,var(--sky-100)); border:1px solid var(--sky-200); color:var(--navy-800); font-size:.92rem}
+.due b{color:var(--navy-900)}
+.due small{color:var(--ink-2)}
+.note{display:flex; gap:10px; align-items:flex-start; padding:12px 16px; border-radius:14px; background:linear-gradient(180deg,#fffdf0,#fff4c7); border:1px solid #f1d98a; color:#5b4300; font-size:.92rem}
+.note svg{width:20px; height:20px; flex:none; color:var(--gold-600); margin-top:2px}
+.formbar{display:flex; gap:12px; flex-wrap:wrap; justify-content:flex-end; margin-top:6px}
+.login{max-width:440px; margin:28px auto 0}
+.login .logo{display:block; width:96px; margin:0 auto 10px; filter:drop-shadow(0 8px 14px rgba(13,87,184,.35))}
+.login h1{text-align:center; font-size:1.4rem; color:var(--navy-900)}
+.login p.s{text-align:center; color:var(--ink-2); margin:4px 0 20px}
+.alert{padding:12px 14px; border-radius:12px; font-size:.92rem; margin-bottom:14px}
+.alert.err{background:var(--red-100); color:var(--red-700); border:1px solid #f5b9be}
+.alert.info{background:var(--amber-100); color:var(--amber-800); border:1px solid #f3dc8a}
+.demo-banner{margin-bottom:14px}
+
+/* ---------- Tabs ---------- */
+.tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px}
+.tabs button{
+  min-height:44px; padding:8px 18px; border-radius:999px; border:1px solid var(--sky-200); cursor:pointer; font-weight:600;
+  background:var(--silver-grad); color:var(--navy-800); transition:transform .2s; box-shadow:inset 0 1px 0 #fff;
+}
+.tabs button:hover{transform:translateY(-1px)}
+.tabs button[aria-selected="true"]{color:#fff; border-color:rgba(255,255,255,.6); background:var(--sky-grad); text-shadow:0 1px 1px rgba(6,33,77,.4); box-shadow:0 8px 16px -8px rgba(13,87,184,.95), inset 0 1px 0 rgba(255,255,255,.7)}
+.opt-cols{display:grid; gap:18px; grid-template-columns:1fr}
+@media(min-width:820px){.opt-cols{grid-template-columns:1fr 1fr}}
+.tags{display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; max-height:340px; overflow:auto; padding:2px}
+.tag{display:inline-flex; align-items:center; gap:6px; padding:5px 6px 5px 12px; border-radius:999px; background:linear-gradient(180deg,#f3f9ff,var(--sky-100)); border:1px solid var(--sky-200); color:var(--navy-800); font-size:.9rem}
+.tag button{width:26px; height:26px; border-radius:50%; border:0; background:rgba(208,42,51,.12); color:var(--red-700); cursor:pointer; font-size:1rem; line-height:1}
+.tag button:hover{background:var(--red-600); color:#fff}
+.addrow{display:flex; gap:10px}
+.addrow input{flex:1}
+
+/* ---------- LINE ---------- */
+.stack{display:grid; gap:18px}
+.copyrow{display:flex; gap:8px}
+.copyrow input{flex:1; font-size:.85rem}
+.steps{margin-top:14px; border:1px solid var(--sky-200); border-radius:14px; padding:10px 16px; background:rgba(255,255,255,.7)}
+.steps summary{cursor:pointer; font-weight:600; color:var(--navy-800); min-height:36px; display:flex; align-items:center}
+.steps ol{margin:8px 0 4px; padding-left:20px} .steps li{margin:6px 0}
+.chip.line{background:#e1f7e8; color:#0b6b2c}
+.code-big{position:relative; overflow:hidden; font-family:var(--font-head); font-weight:700; font-size:2.6rem; letter-spacing:.3em; text-align:center; padding:14px 0 14px .3em; margin:8px 0; border-radius:16px; color:#fff7d1; text-shadow:0 2px 3px rgba(6,33,77,.5); background:linear-gradient(135deg,#3a99fb,#0d57b8); border:1.5px solid var(--gold-300); box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+.row-acts{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+
+/* ---------- Modal / date picker ---------- */
+.backdrop{position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:16px; background:rgba(10,42,94,.42); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); animation:fade .18s both}
+@keyframes fade{from{opacity:0}}
+.modal{width:100%; max-width:520px; max-height:calc(100vh - 32px); overflow:auto; padding:22px; animation:pop .26s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pop{from{opacity:0; transform:translateY(12px) scale(.97)}}
+.modal h2{font-size:1.2rem; color:var(--navy-900); margin-bottom:12px}
+.modal .acts{display:flex; gap:10px; justify-content:flex-end; margin-top:18px; flex-wrap:wrap}
+.m-err{color:var(--red-700); font-size:.9rem; margin-top:10px}
+.dp{width:100%; max-width:360px; padding:16px; animation:pop .26s cubic-bezier(.2,.8,.2,1) both}
+.dp-head{display:flex; gap:6px; align-items:center; margin-bottom:10px}
+.dp-head select{min-height:42px; padding:6px 30px 6px 10px; font-weight:600}
+.dp-head .mo{flex:1.4}.dp-head .yr{flex:1}
+.dp-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:3px; text-align:center}
+.dp-grid .dow{font-size:.78rem; font-weight:600; color:var(--sky-700); padding:6px 0}
+.dp-grid button{height:42px; border-radius:11px; border:1px solid transparent; background:transparent; cursor:pointer; font-weight:500; font-variant-numeric:tabular-nums}
+.dp-grid button:hover:not([disabled]){background:var(--sky-100)}
+.dp-grid button.today{border-color:var(--gold-500); font-weight:700}
+.dp-grid button.sel{background:var(--sky-grad); color:#fff; font-weight:700; text-shadow:0 1px 1px rgba(6,33,77,.4)}
+.dp-grid button[disabled]{color:var(--silver-400); cursor:not-allowed; text-decoration:line-through}
+.dp-foot{display:flex; justify-content:space-between; margin-top:10px}
+
+/* ---------- รายงาน / เลขที่สัญญา ---------- */
+#contractNo[readonly]{background:linear-gradient(180deg,#f1f4f9,#e4ecf7); font-weight:700; color:var(--navy-900); cursor:default}
+.rep-sum{display:grid; gap:10px; grid-template-columns:repeat(2,1fr); margin-top:18px}
+@media(min-width:720px){.rep-sum{grid-template-columns:repeat(4,1fr)}}
+.rep-sum div{padding:12px 14px; border-radius:14px; background:linear-gradient(180deg,#f3f9ff,var(--sky-100)); border:1px solid var(--sky-200)}
+.rep-sum b{display:block; font-family:var(--font-head); font-size:1.15rem; color:var(--navy-900); font-variant-numeric:tabular-nums}
+.rep-sum span{font-size:.82rem; color:var(--ink-2)}
+.rep-acts{display:flex; gap:12px; flex-wrap:wrap; margin-top:18px}
+.lbrow{display:flex; justify-content:space-between; align-items:baseline; gap:8px}
+.lbrow .linkbtn{font-size:.82rem}
+
+/* ---------- Toast ---------- */
+#toasts{position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:300; display:grid; gap:8px; width:min(92vw,460px)}
+.toast{padding:12px 16px; border-radius:14px; color:#fff; font-weight:500; box-shadow:0 14px 28px -10px rgba(13,87,184,.75), inset 0 1px 0 rgba(255,255,255,.5); animation:rise .3s both; background:linear-gradient(180deg,#4aa6ff,#1472e0); border:1px solid rgba(255,255,255,.6); text-shadow:0 1px 1px rgba(6,33,77,.35)}
+.toast.err{background:linear-gradient(180deg,#f06a72,#b21f27); border-color:rgba(255,255,255,.45)}
+
+/* ---------- Footer ---------- */
+.site-foot{
+  position:relative; overflow:hidden; isolation:isolate; margin-top:auto; padding:24px 16px 28px; text-align:center; color:#eaf4ff; font-size:.88rem; line-height:1.7;
+  background:linear-gradient(180deg,#2a8cf5 0%,#1469d8 50%,#0d57b8 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5);
+  text-shadow:0 1px 1px rgba(6,33,77,.4);
+}
+.site-foot::before{content:""; position:absolute; left:0; right:0; top:0; height:4px; background:linear-gradient(90deg,#a97b0c,#f6d878,#fffbe0,#f6d878,#a97b0c)}
+.site-foot::after{content:""; position:absolute; left:0; right:0; top:4px; height:46%; z-index:-1; pointer-events:none; background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,0))}
+.site-foot b{color:#fff0b3; font-weight:600}
+
+@media(prefers-reduced-transparency:reduce){
+  .backdrop{backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(10,42,94,.7)}
+}
+@media(prefers-contrast:more){
+  .glass::before{background:var(--navy-700)}
+  .badge{border-width:2px}
+  input,select,textarea,.date-btn{border-color:var(--navy-800)}
+  .site-head,.site-foot{background:var(--sky-800)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important; transition:none!important}
+}
+@media print{.site-head,.site-foot,.sheen{display:none} body::before{display:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#app">ข้ามไปยังเนื้อหา</a>
+
+<header class="site-head">
+  <span class="sheen" aria-hidden="true"></span>
+  <div class="wrap head-in">
+    <a class="brand" href="#/" aria-label="หน้าแรก ระบบติดตามเงินยืมทางราชการ">
+      <img src="https://raw.githubusercontent.com/phiman-2026/picture/main/logo%20phiman.png" alt="โลโก้โรงเรียนพิมานพิทยาสรรค์" width="52" height="52">
+      <span><b>ระบบติดตามเงินยืมทางราชการ</b><small>กลุ่มบริหารงบประมาณ โรงเรียนพิมานพิทยาสรรค์</small></span>
+    </a>
+    <nav class="nav" id="nav" aria-label="เมนูหลัก"></nav>
+  </div>
+</header>
+
+<main id="app" tabindex="-1"><div class="wrap"></div></main>
+
+<footer class="site-foot">
+  <div>© 2026 <b>ออกแบบและพัฒนาโดยฝ่ายสนับสนุนเทคโนโลยีสารสนเทศและการสื่อสาร</b></div>
+  <div>ศูนย์คอมพิวเตอร์โรงเรียนพิมานพิทยาสรรค์</div>
+</footer>
+<div id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+/* =====================================================================
+   ตั้งค่า: วาง URL ของ Web App (ลงท้าย /exec) จาก Google Apps Script ที่นี่
+   ===================================================================== */
+const CONFIG = {
+  API_URL: 'https://script.google.com/macros/s/AKfycbzyqGID2sOgRBTEogzO9fAlzBIm1v8llZSocPQdCxEdPzbVhpfABbhzprxic0bVEH09FA/exec',
+  REFRESH_MS: 5 * 60 * 1000
+};
+const DEMO = !CONFIG.API_URL || CONFIG.API_URL.indexOf('PASTE_') === 0;
+
+/* ---------------------------- ตัวช่วยทั่วไป ---------------------------- */
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pad = n => ('0' + n).slice(-2);
+const TH_M = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const TH_MS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const TH_D = ['อา','จ','อ','พ','พฤ','ศ','ส'];
+const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+function thDate(iso, long) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return '';
+  return (+m[3]) + ' ' + (long ? TH_M : TH_MS)[+m[2] - 1] + ' ' + (+m[1] + 543);
+}
+function dayNum(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+  return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : null;
+}
+function dayStr(n) {
+  const d = new Date(n * 86400000);
+  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+}
+const store = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { sessionStorage.removeItem(k); } catch (e) {} }
+};
+
+/* จำนวนเงินเป็นตัวอักษรไทย */
+function thaiInt(n) {
+  const D = ['ศูนย์','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'], P = ['','สิบ','ร้อย','พัน','หมื่น','แสน'];
+  function below(x, higher) {
+    const s = String(x), len = s.length; let o = '';
+    for (let i = 0; i < len; i++) {
+      const d = +s[i], pos = len - i - 1;
+      if (!d) continue;
+      if (pos === 0 && d === 1 && (len > 1 || higher)) o += 'เอ็ด';
+      else if (pos === 1 && d === 2) o += 'ยี่สิบ';
+      else if (pos === 1 && d === 1) o += 'สิบ';
+      else o += D[d] + P[pos];
+    }
+    return o;
+  }
+  function read(x, higher) {
+    const m = Math.floor(x / 1e6), r = x % 1e6; let o = '';
+    if (m > 0) o += read(m, false) + 'ล้าน';
+    if (r > 0) o += below(r, m > 0 || higher);
+    return o;
+  }
+  return n === 0 ? D[0] : read(n, false);
+}
+function bahtText(amount) {
+  const sat = Math.round(Number(amount) * 100), b = Math.floor(sat / 100), s = sat % 100;
+  if (!b && !s) return 'ศูนย์บาทถ้วน';
+  return (b ? thaiInt(b) + 'บาท' : '') + (s ? thaiInt(s) + 'สตางค์' : 'ถ้วน');
+}
+
+/* ไอคอน */
+const ICONS = {
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="m5 12 5 5L20 7"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>',
+  refresh: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12A9 9 0 0 1 18.5 5.8L21 8M21 3v5h-5M3 21v-5h5"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6Z"/><path d="m9 12 2 2 4-4"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1Z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
+  download: '<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/>'
+};
+const ico = n => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
+
+function toast(msg, err) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (err ? ' err' : '');
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = 0; setTimeout(() => el.remove(), 320); }, err ? 5200 : 3200);
+}
+
+/* ---------------------------- เซสชัน/API ---------------------------- */
+const session = {
+  get token() { return store.get('pp_token') || ''; },
+  get user() { try { return JSON.parse(store.get('pp_user') || 'null'); } catch (e) { return null; } },
+  set(t, u) { store.set('pp_token', t); store.set('pp_user', JSON.stringify(u)); },
+  clear() { store.del('pp_token'); store.del('pp_user'); }
+};
+
+async function api(body, auth) {
+  if (DEMO) throw new Error('ยังไม่ได้ตั้งค่า API_URL ใน index.html (ตอนนี้เป็นโหมดตัวอย่าง)');
+  const payload = auth === false ? body : Object.assign({}, body, { token: session.token });
+  let res;
+  try {
+    res = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+  } catch (e) { throw new Error('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'); }
+  let j;
+  try { j = await res.json(); } catch (e) { throw new Error('เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง'); }
+  if (!j.ok) {
+    const e = new Error(j.error || 'เกิดข้อผิดพลาด');
+    e.code = j.code;
+    if (j.code === 'AUTH') { session.clear(); renderNav(); setTimeout(() => { location.hash = '#/login'; }, 0); }
+    throw e;
+  }
+  return j.data;
+}
+
+/* ---------------------------- Modal / DatePicker ---------------------------- */
+function openModal(o) {
+  return new Promise(resolve => {
+    const prev = document.activeElement;
+    const bd = document.createElement('div');
+    bd.className = 'backdrop';
+    bd.innerHTML = `<form class="modal glass" role="dialog" aria-modal="true" aria-labelledby="mt" novalidate>
+      <h2 id="mt">${esc(o.title)}</h2><div class="mbody">${o.body || ''}</div><div class="m-err" role="alert" hidden></div>
+      <div class="acts">${o.cancel === false ? '' : `<button type="button" class="btn ghost" data-x>${esc(o.cancel || 'ยกเลิก')}</button>`}
+      <button type="submit" class="btn ${o.danger ? 'red' : 'blue'}">${esc(o.ok || 'ตกลง')}</button></div></form>`;
+    document.body.appendChild(bd);
+    const form = $('form', bd), err = $('.m-err', bd), okb = $('button[type=submit]', bd);
+    const close = v => { bd.remove(); document.removeEventListener('keydown', onKey); if (prev && prev.focus) prev.focus(); resolve(v); };
+    const onKey = e => { if (e.key === 'Escape') close(null); };
+    document.addEventListener('keydown', onKey);
+    bd.addEventListener('mousedown', e => { if (e.target === bd) close(null); });
+    const x = $('[data-x]', bd); if (x) x.onclick = () => close(null);
+    if (o.onOpen) o.onOpen(form);
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); err.hidden = true; okb.disabled = true;
+      try { const r = o.onSubmit ? await o.onSubmit(form) : true; close(r === undefined ? true : r); }
+      catch (ex) { err.textContent = ex.message; err.hidden = false; okb.disabled = false; }
+    });
+    const first = $('input:not([disabled]),select,textarea', form) || okb;
+    setTimeout(() => first.focus(), 30);
+  });
+}
+
+function openDatePicker(o) {
+  const prev = document.activeElement;
+  const today = todayISO();
+  let view = (o.value || (o.min && o.min > today ? o.min : today)).slice(0, 7);
+  const bd = document.createElement('div');
+  bd.className = 'backdrop';
+  document.body.appendChild(bd);
+  const close = () => { bd.remove(); document.removeEventListener('keydown', onKey); if (prev && prev.focus) prev.focus(); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  bd.addEventListener('mousedown', e => { if (e.target === bd) close(); });
+  function draw() {
+    const y = +view.slice(0, 4), m = +view.slice(5, 7) - 1;
+    const first = new Date(Date.UTC(y, m, 1)).getUTCDay(), dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const cy = +today.slice(0, 4);
+    let ys = ''; for (let k = Math.min(cy - 6, y); k <= Math.max(cy + 3, y); k++) ys += `<option value="${k}" ${k === y ? 'selected' : ''}>${k + 543}</option>`;
+    let cells = TH_D.map(d => `<div class="dow">${d}</div>`).join('') + '<span></span>'.repeat(first);
+    for (let d = 1; d <= dim; d++) {
+      const iso = y + '-' + pad(m + 1) + '-' + pad(d);
+      const dis = o.min && iso < o.min;
+      cells += `<button type="button" data-d="${iso}" class="${iso === o.value ? 'sel' : ''} ${iso === today ? 'today' : ''}" ${dis ? 'disabled' : ''} aria-label="${thDate(iso, true)}" ${iso === o.value ? 'aria-current="date"' : ''}>${d}</button>`;
+    }
+    bd.innerHTML = `<div class="dp glass" role="dialog" aria-modal="true" aria-label="${esc(o.title || 'เลือกวันที่')}">
+      <div class="dp-head">
+        <button type="button" class="icon-btn" data-nav="-1" aria-label="เดือนก่อนหน้า">‹</button>
+        <select class="mo" aria-label="เดือน">${TH_M.map((n, i) => `<option value="${i}" ${i === m ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <select class="yr" aria-label="ปี พ.ศ.">${ys}</select>
+        <button type="button" class="icon-btn" data-nav="1" aria-label="เดือนถัดไป">›</button>
+      </div>
+      <div class="dp-grid">${cells}</div>
+      <div class="dp-foot"><button type="button" class="btn ghost sm" data-today ${o.min && today < o.min ? 'disabled' : ''}>วันนี้</button><button type="button" class="btn ghost sm" data-close>ปิด</button></div></div>`;
+    const f = $('.sel', bd) || $('.today', bd) || $('[data-d]:not([disabled])', bd);
+    if (f && !bd._focused) { f.focus(); bd._focused = 1; }
+  }
+  bd.addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.d) { o.onPick(t.dataset.d); close(); }
+    else if (t.dataset.nav) { const y = +view.slice(0, 4), m = +view.slice(5, 7) - 1 + +t.dataset.nav; const d = new Date(Date.UTC(y, m, 1)); view = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1); draw(); }
+    else if (t.hasAttribute('data-today')) { o.onPick(today); close(); }
+    else if (t.hasAttribute('data-close')) close();
+  });
+  bd.addEventListener('change', e => {
+    const mo = $('.mo', bd).value, yr = $('.yr', bd).value;
+    view = yr + '-' + pad(+mo + 1); draw();
+  });
+  draw();
+}
+
+/* ---------------------------- สถานะ (ฝั่งหน้าเว็บ ใช้แสดงกำหนดคืนตอนกรอกฟอร์ม) ---------------------------- */
+function dueInfo(type, end, pay) {
+  const today = dayNum(todayISO());
+  let due = null;
+  if (type === 'ไปราชการ' && dayNum(end) != null) due = dayNum(end) + 15;
+  if (type === 'ดำเนินงานโครงการ/กิจกรรม' && dayNum(pay) != null) due = dayNum(pay) + 29;
+  if (due == null) return null;
+  return { date: dayStr(due), left: due - today };
+}
+/* ข้อความต่อท้าย toast ตามผลการส่ง LINE ถึงผู้ยืม */
+function lineNote(res) {
+  const l = res && res.line; if (!l || l.reason === 'off') return '';
+  if (l.sent) return ' · ส่งการ์ดแจ้งเตือน LINE ถึงผู้ยืมแล้ว';
+  if (l.reason === 'unlinked') return ' · (ผู้ยืมยังไม่ผูก LINE จึงไม่ได้ส่งแจ้งเตือน)';
+  return ' · (ส่ง LINE ไม่สำเร็จ)';
+}
+function badge(level, overdue, label) {
+  if (level === 'red') return `<span class="badge red"><i></i><span>ครบกำหนดการส่งคืน<small>(เลยกำหนด ${overdue} วัน)</small></span></span>`;
+  if (level === 'yellow') return `<span class="badge yellow"><i></i><span>เตือนให้คืน/เคลียร์</span></span>`;
+  return `<span class="badge green"><i></i><span>${esc(label || 'ปกติ')}</span></span>`;
+}
+
+/* ---------------------------- เมนูและเส้นทาง ---------------------------- */
+const app = $('#app');
+function renderNav() {
+  const u = session.user, h = location.hash || '#/';
+  const cur = p => h === p || (p !== '#/' && h.indexOf(p) === 0) ? ' aria-current="page"' : '';
+  let html = `<a href="#/"${h === '#/' || h === '' ? ' aria-current="page"' : ''}>${ico('list')}ทะเบียนเงินยืม</a>`;
+  if (u) {
+    html += `<a href="#/new"${cur('#/new')}>${ico('plus')}บันทึกเงินยืม</a>`;
+    html += `<a href="#/track"${cur('#/track')}>${ico('check')}ติดตาม/เคลียร์</a>`;
+    html += `<a href="#/returned"${cur('#/returned')}>${ico('undo')}คืนเงินแล้ว</a>`;
+    html += `<a href="#/report"${cur('#/report')}>${ico('file')}รายงาน</a>`;
+    if (u.role === 'admin') html += `<a href="#/admin"${cur('#/admin')}>${ico('shield')}ผู้ดูแลระบบ</a>`;
+    html += `<span class="who">${esc(u.name)}</span><button type="button" id="btnOut">${ico('logout')}ออกจากระบบ</button>`;
+  } else {
+    html += `<a href="#/login"${cur('#/login')}>${ico('lock')}เจ้าหน้าที่</a>`;
+  }
+  $('#nav').innerHTML = html;
+  const o = $('#btnOut'); if (o) o.onclick = () => { session.clear(); toast('ออกจากระบบแล้ว'); location.hash = '#/'; renderNav(); };
+}
+
+let timer = null;
+function mount(html) {
+  clearInterval(timer);
+  app.innerHTML = '<div class="wrap view">' + html + '</div>';
+  window.scrollTo({ top: 0 });
+}
+function route() {
+  const h = (location.hash || '#/').split('?')[0];
+  const u = session.user;
+  renderNav();
+  if (h === '#/' || h === '') return viewPublic();
+  if (h === '#/login') return u ? (location.hash = '#/new') : viewLogin();
+  if (!u) { location.hash = '#/login'; return; }
+  if (h === '#/new') return viewForm();
+  if (h === '#/track') return viewTrack();
+  if (h === '#/returned') return viewReturned();
+  if (h === '#/report') return viewReport();
+  if (h === '#/admin') return u.role === 'admin' ? viewAdmin() : (toast('เฉพาะผู้ดูแลระบบ', true), location.hash = '#/track');
+  location.hash = '#/';
+}
+window.addEventListener('hashchange', route);
+
+/* =====================================================================
+   ส่วนที่ 1: ทะเบียนเงินยืม (สาธารณะ)
+   ===================================================================== */
+const DEMO_ROWS = [
+  { borrower: 'นางสาวสุดารัตน์ ใจดี', activity: 'ไปราชการประชุมวิชาการ ณ จังหวัดขอนแก่น', amount: 5428.5, level: 'red', overdueDays: 4 },
+  { borrower: 'นายวิชัย รักเรียน', activity: 'โครงการค่ายภาษาอังกฤษ ห้องเรียนพิเศษ EP', amount: 18500, level: 'red', overdueDays: 12 },
+  { borrower: 'นางประภา สว่างวงศ์', activity: 'กิจกรรมทัศนศึกษาแหล่งเรียนรู้', amount: 12350, level: 'yellow', overdueDays: 0 },
+  { borrower: 'นายธนากร มั่นคง', activity: 'ไปราชการอบรมเชิงปฏิบัติการ', amount: 3200, level: 'yellow', overdueDays: 0 },
+  { borrower: 'นางสาวกานดา พิมานทอง', activity: 'โครงการพัฒนาผู้เรียนด้านวิทยาศาสตร์', amount: 9800, level: 'green', overdueDays: 0 },
+  { borrower: 'นายสมชาย ศรีสุข', activity: 'ไปราชการนำนักเรียนแข่งขันทักษะวิชาการ', amount: 7640.25, level: 'green', overdueDays: 0 }
+];
+const P = { data: null, q: '', level: '', at: 0 };
+const PCACHE = 'pp_public_v1';
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+function viewPublic() {
+  mount(`
+    <span class="eyebrow">กลุ่มบริหารงบประมาณ</span>
+    <h1 class="page-title">ทะเบียนติดตามเงินยืมทางราชการ</h1>
+    <p class="lead">แสดงรายการเงินยืมที่ยังไม่ได้เคลียร์ พร้อมสถานะการส่งคืนตามระยะเวลาที่กำหนด เพื่อให้ผู้ยืมติดตามและดำเนินการได้ทันเวลา</p>
+    ${DEMO ? '<div class="alert info demo-banner" role="note"><b>โหมดตัวอย่าง</b> — ยังไม่ได้เชื่อมต่อฐานข้อมูล ข้อมูลด้านล่างเป็นข้อมูลสมมติ (ตั้งค่า <code>API_URL</code> ในไฟล์ index.html เพื่อใช้งานจริง)</div>' : ''}
+    <div class="tiles" id="tiles"></div>
+    <div class="glass">
+      <div class="pad" style="padding-bottom:0">
+        <div class="toolbar">
+          <div class="search">${ico('search')}<label class="sr-only" for="q">ค้นหาชื่อผู้ยืมหรือรายการกิจกรรม</label><input id="q" type="search" placeholder="ค้นหาชื่อผู้ยืม หรือรายการกิจกรรม" autocomplete="off"></div>
+          <button type="button" class="btn ghost sm" id="clr" hidden>ล้างตัวกรอง</button>
+          <div class="meta"><span id="asof"></span><button type="button" class="icon-btn" id="rf" aria-label="รีเฟรชข้อมูล" title="รีเฟรชข้อมูล">${ico('refresh')}</button></div>
+        </div>
+      </div>
+      <div class="tbl-wrap" id="tbl"></div>
+    </div>`);
+  $('#q').value = P.q;
+  $('#q').oninput = debounce(e => { P.q = e.target.value; drawPublic(); }, 120);
+  $('#clr').onclick = () => { P.q = ''; P.level = ''; $('#q').value = ''; drawPublic(); };
+  $('#rf').onclick = () => loadPublic(true);
+  /* แสดงข้อมูลที่เก็บไว้ทันที (ไม่ต้องรอ Apps Script ตอบ) แล้วค่อยอัปเดตเงียบ ๆ */
+  if (!P.data) { try { const c = JSON.parse(lsGet(PCACHE) || 'null'); if (c && c.items && c.summary) P.data = c; } catch (e) {} }
+  if (P.data) { drawTiles(); drawPublic(); }
+  else { $('#tbl').innerHTML = `<div class="pad">${'<div class="sk" style="margin:16px 0"></div>'.repeat(5)}</div>`; drawTiles(); }
+  loadPublic(false, !!P.data);
+  timer = setInterval(() => { if (!document.hidden) loadPublic(false, true); }, CONFIG.REFRESH_MS);
+}
+document.addEventListener('visibilitychange', () => {   /* กลับมาที่แท็บแล้วข้อมูลเก่าเกิน 1 นาที → รีเฟรชให้ */
+  if (!document.hidden && $('#tbl') && $('#q') && Date.now() - P.at > 60000) loadPublic(false, true);
+});
+
+async function loadPublic(manual, silent) {
+  try {
+    if (DEMO) {
+      const items = DEMO_ROWS.slice(); const s = { green: 0, yellow: 0, red: 0, total: items.length, amount: 0 };
+      items.forEach(r => { s[r.level]++; s.amount += r.amount; });
+      P.data = { items, summary: s, asOf: todayISO() };
+    } else {
+      const res = await fetch(CONFIG.API_URL + '?action=public', { cache: 'no-store' });
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.error);
+      P.data = j.data;
+      lsSet(PCACHE, JSON.stringify(j.data));
+    }
+    P.at = Date.now();
+    drawTiles(); drawPublic();
+    if (manual) toast('อัปเดตข้อมูลแล้ว');
+  } catch (e) {
+    if (silent && P.data) return;
+    const t = $('#tbl'); if (!t) return;
+    t.innerHTML = `<div class="empty">${ico('inbox')}<div><b>โหลดข้อมูลไม่สำเร็จ</b></div><p>${esc(e.message || 'กรุณาลองใหม่อีกครั้ง')}</p><button class="btn blue sm" id="retry">ลองใหม่</button></div>`;
+    $('#retry').onclick = () => loadPublic(true);
+  }
+}
+
+function drawTiles() {
+  const el = $('#tiles'); if (!el) return;
+  const s = (P.data && P.data.summary) || { green: '–', yellow: '–', red: '–', total: '–', amount: 0 };
+  const t = (cls, lv, n, title, hint) => `<button type="button" class="glass tile ${cls}" data-lv="${lv}" aria-pressed="${P.level === lv}"><span class="bar"></span><span class="n">${n}</span><span class="t">${title}</span><span class="h">${hint}</span></button>`;
+  el.innerHTML =
+    t('g', 'green', s.green, 'ปกติ', 'อยู่ในระยะเวลาที่กำหนด') +
+    t('y', 'yellow', s.yellow, 'เตือนให้คืน/เคลียร์', 'ใกล้ครบกำหนด โปรดเร่งดำเนินการ') +
+    t('r', 'red', s.red, 'ครบกำหนดการส่งคืน', 'เลยกำหนดแล้ว') +
+    `<div class="glass tile k static"><span class="bar"></span><span class="n">${P.data ? fmt(s.amount) : '–'}</span><span class="t">ยอดเงินยืมคงค้างรวม (บาท)</span><span class="h">${s.total} รายการ</span></div>`;
+  $$('.tile[data-lv]', el).forEach(b => b.onclick = () => { P.level = P.level === b.dataset.lv ? '' : b.dataset.lv; drawTiles(); drawPublic(); });
+}
+
+function drawPublic() {
+  const box = $('#tbl'); if (!box || !P.data) return;
+  const q = P.q.trim().toLowerCase();
+  const rows = P.data.items.filter(r => (!P.level || r.level === P.level) && (!q || (r.borrower + ' ' + r.activity).toLowerCase().indexOf(q) >= 0));
+  $('#clr').hidden = !(P.q || P.level);
+  $('#asof').textContent = 'ข้อมูล ณ วันที่ ' + thDate(P.data.asOf, true);
+  if (!rows.length) {
+    box.innerHTML = `<div class="empty">${ico('inbox')}<div><b>${P.data.items.length ? 'ไม่พบรายการที่ตรงกับเงื่อนไข' : 'ไม่มีรายการเงินยืมคงค้าง'}</b></div></div>`;
+    return;
+  }
+  box.innerHTML = `<table class="rt"><thead><tr><th scope="col">ชื่อผู้ยืม</th><th scope="col">รายการกิจกรรม</th><th scope="col" class="num">ยอดเงิน (บาท)</th><th scope="col">สถานะ</th></tr></thead><tbody>${
+    rows.map(r => `<tr><td data-label="ชื่อผู้ยืม" class="who-cell"><b>${esc(r.borrower)}</b></td><td data-label="รายการกิจกรรม">${esc(r.activity)}</td><td data-label="ยอดเงิน (บาท)" class="num">${fmt(r.amount)}</td><td data-label="สถานะ">${badge(r.level, r.overdueDays)}</td></tr>`).join('')
+  }</tbody></table>`;
+}
+
+/* =====================================================================
+   เข้าสู่ระบบเจ้าหน้าที่
+   ===================================================================== */
+function viewLogin() {
+  mount(`<div class="glass pad login">
+    <img class="logo" src="https://raw.githubusercontent.com/phiman-2026/picture/main/logo%20phiman.png" alt="">
+    <h1>เข้าสู่ระบบสำหรับเจ้าหน้าที่</h1>
+    <p class="s">เฉพาะผู้ได้รับอนุญาตเท่านั้น</p>
+    <form id="lf" novalidate>
+      <div class="alert err" id="le" role="alert" hidden></div>
+      <div style="margin-bottom:14px"><label class="l" for="lu">ชื่อผู้ใช้</label><input id="lu" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+      <div style="margin-bottom:18px"><label class="l" for="lp">รหัสผ่าน</label><input id="lp" type="password" autocomplete="current-password" required></div>
+      <button class="btn gold" style="width:100%" id="lb" type="submit">${ico('lock')}เข้าสู่ระบบ</button>
+    </form></div>`);
+  $('#lu').focus();
+  $('#lf').onsubmit = async e => {
+    e.preventDefault();
+    const b = $('#lb'), er = $('#le'); er.hidden = true;
+    const u = $('#lu').value.trim(), p = $('#lp').value;
+    if (!u || !p) { er.textContent = 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน'; er.hidden = false; return; }
+    b.disabled = true; b.innerHTML = '<span class="spin"></span>กำลังตรวจสอบ…';
+    try {
+      const d = await api({ action: 'login', username: u, password: p }, false);
+      session.set(d.token, d.user);
+      toast('ยินดีต้อนรับ ' + d.user.name);
+      location.hash = '#/new';
+    } catch (ex) {
+      er.textContent = ex.message; er.hidden = false; b.disabled = false; b.innerHTML = ico('lock') + 'เข้าสู่ระบบ'; $('#lp').value = ''; $('#lp').focus();
+    }
+  };
+}
+
+/* =====================================================================
+   ส่วนที่ 2: ฟอร์มบันทึกเงินยืม (เจ้าหน้าที่) — ใช้แก้ไขโดยแอดมินด้วย
+   ===================================================================== */
+const ITEMS = [
+  ['allowance', 'ค่าอาหาร/เบี้ยเลี้ยงครู'], ['lunch', 'ค่าอาหารนักเรียน'], ['snack', 'ค่าอาหารว่าง'], ['lodging', 'ค่าที่พัก'],
+  ['registration', 'ค่าลงทะเบียน'], ['admission', 'ค่าเข้าชม'], ['vehicle', 'ค่ายานพาหนะ'], ['other', 'ค่าใช้จ่ายอื่น ๆ (โปรดระบุ)']
+];
+const FUND = {
+  'เงินอุดหนุน': ['อุดหนุนการจัดการเรียนการสอน', 'อุดหนุนกิจกรรมพัฒนาผู้เรียน'],
+  'เงินรายได้สถานศึกษา': ['ห้องเรียนพิเศษ SMAP', 'ห้องเรียนพิเศษ EP', 'ห้องเรียนพิเศษ CEP', 'อื่น ๆ (โปรดระบุ)']
+};
+const FUND_OTHER = 'อื่น ๆ (โปรดระบุ)';
+const LT_TRIP = 'ไปราชการ', LT_PROJECT = 'ดำเนินงานโครงการ/กิจกรรม';
+const ADD_NEW = '__add__';
+let OPTS = null, OPTS_AT = 0, EDIT = null, EDIT_BACK = '#/track', DATES = {};
+
+async function loadOptions(force) {
+  if (!OPTS || force || Date.now() - OPTS_AT > 300000) { const d = await api({ action: 'bootstrap' }); OPTS = d.options; OPTS_AT = Date.now(); }
+  return OPTS;
+}
+
+async function viewForm() {
+  const editing = EDIT;
+  mount(`<span class="eyebrow">เจ้าหน้าที่</span>
+    <h1 class="page-title">${editing ? 'แก้ไขรายการเงินยืม' : 'บันทึกเงินยืมทางราชการ'}</h1>
+    <p class="lead">${editing ? 'แก้ไขข้อมูลสัญญาเลขที่ ' + esc(editing.contractNo) + ' (แก้ยอดเงิน รายการ หรือข้อมูลที่กรอกผิดได้ ระบบบันทึกประวัติการแก้ไขไว้)' : 'กรอกข้อมูลให้ครบถ้วน ระบบรันเลขที่สัญญาให้อัตโนมัติ นำไปแสดงในทะเบียนเงินยืมและคำนวณสถานะให้เอง'}</p>
+    <div id="fbox"><div class="glass pad"><div class="sk"></div></div></div>`);
+  let cnext = null;
+  try { const r = await Promise.all([loadOptions(), editing ? null : api({ action: 'contractNext' }).catch(() => null)]); cnext = r[1]; }
+  catch (e) { $('#fbox').innerHTML = `<div class="alert err">${esc(e.message)}</div>`; return; }
+  DATES = editing ? { startDate: editing.startDate, endDate: editing.endDate, payDate: editing.payDate } : { startDate: '', endDate: '', payDate: '' };
+  const v = editing || {};
+  const isAdmin = session.user && session.user.role === 'admin';
+  const posList = OPTS.positions.slice(); if (v.position && posList.indexOf(v.position) < 0) posList.push(v.position);   // รายการเก่าที่มีตำแหน่งอื่นอยู่เดิม ยังแก้ไขต่อได้
+  const posOptions = '<option value="">— เลือกตำแหน่ง —</option>' + posList.map(x => `<option value="${esc(x)}" ${x === v.position ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const contractField = editing
+    ? `<input id="contractNo" type="text" inputmode="numeric" maxlength="12" autocomplete="off" value="${esc(v.contractNo || '')}" ${isAdmin ? '' : 'readonly'}>
+       <div class="hint">${isAdmin ? 'ผู้ดูแลระบบแก้เลขที่สัญญาได้ รูปแบบ เลขที่/ปีงบประมาณ เช่น 31/2570' : 'เลขที่สัญญาแก้ไขไม่ได้ (หากต้องแก้ ให้ผู้ดูแลระบบดำเนินการ)'}</div>`
+    : `<input id="contractNo" type="text" readonly value="${cnext ? esc(cnext.next) : ''}" placeholder="ระบบรันให้อัตโนมัติ" aria-describedby="cnHint">
+       <div class="hint" id="cnHint">รันอัตโนมัติ${cnext ? ' (ปีงบประมาณ ' + cnext.be + ')' : ''} — เลขที่จริงจะกำหนดเมื่อกดบันทึก</div>`;
+  const dateBtn = (k, label, req) => `<div><label class="l" id="lb_${k}">${label}${req ? '<span class="req">*</span>' : ''}</label>
+    <button type="button" class="date-btn" id="d_${k}" data-k="${k}" aria-labelledby="lb_${k} d_${k}">${ico('cal')}<span class="txt"></span></button></div>`;
+
+  $('#fbox').innerHTML = `<form id="f" novalidate>
+    <section class="glass pad step"><h2><span>1</span>ข้อมูลสัญญาและผู้ยืม</h2>
+      <div class="form-grid c2">
+        <div><label class="l" for="contractNo">เลขที่สัญญา${editing ? '<span class="req">*</span>' : ' (รันอัตโนมัติ)'}</label>
+          ${contractField}</div>
+        <div></div>
+        <div><label class="l" for="borrower">ผู้ยืม<span class="req">*</span></label>
+          <input id="borrower" type="text" list="borrowerList" autocomplete="off" placeholder="พิมพ์ค้นหา หรือเลือกชื่อผู้ยืม" value="${esc(v.borrower || '')}">
+          <datalist id="borrowerList">${OPTS.borrowers.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+          <div class="hint">พิมพ์บางส่วนของชื่อเพื่อค้นหา · ไม่พบชื่อ? <button type="button" class="linkbtn" id="addBorrower">เพิ่มชื่อผู้ยืมใหม่</button></div></div>
+        <div><label class="l" for="position">ตำแหน่ง<span class="req">*</span></label><select id="position">${posOptions}</select><div class="hint">เลือกตำแหน่งของผู้ยืมเอง</div></div>
+      </div></section>
+
+    <section class="glass pad step"><h2><span>2</span>กรณีการยืมและกำหนดเวลา</h2>
+      <div class="form-grid c2">
+        <div class="full"><label class="l" for="loanType">กรณีการยืม<span class="req">*</span></label>
+          <select id="loanType"><option value="">— เลือกกรณีการยืม —</option>
+            <option ${v.loanType === LT_TRIP ? 'selected' : ''}>${LT_TRIP}</option><option ${v.loanType === LT_PROJECT ? 'selected' : ''}>${LT_PROJECT}</option></select></div>
+        <div class="full"><label class="l" for="detail" id="detailL">รายละเอียด<span class="req">*</span></label><textarea id="detail" maxlength="500" placeholder="ระบุรายละเอียด">${esc(v.detail || '')}</textarea></div>
+        <div class="trip" hidden>${dateBtn('startDate', 'วันที่เริ่มไปราชการ', 1)}</div>
+        <div class="trip" hidden>${dateBtn('endDate', 'วันที่กลับจากราชการ', 1)}</div>
+        <div class="full proj note" hidden>${ico('cal')}<span>โครงการ/กิจกรรม <b>ไม่ต้องระบุวันที่ดำเนินงาน</b> — ระบบนับระยะเวลาตั้งแต่ <b>วันที่จ่ายเงินยืม</b> (ขั้นที่ 4) เป็นวันที่ 1</span></div>
+        <div class="full hint trip" style="margin-top:-6px" hidden>ข้อมูลวันที่นี้ใช้คำนวณสถานะเท่านั้น และจะไม่แสดงในทะเบียนเงินยืมสาธารณะ</div>
+      </div></section>
+
+    <section class="glass pad step"><h2><span>3</span>รายละเอียดการยืม</h2>
+      <p class="hint" style="margin:-6px 0 14px">กรอกได้หลายรายการ แต่ต้องมีอย่างน้อย 1 รายการ (ไม่ใช้รายการใดให้เว้นว่าง)</p>
+      <div class="items">${ITEMS.map(([k, t]) => `<div class="item"><label class="nm" for="m_${k}">${t}</label>
+        <div class="money"><input id="m_${k}" data-money type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" value="${v[k] ? Number(v[k]).toFixed(2) : ''}"><span>บาท</span></div>
+        ${k === 'other' ? `<div class="extra" id="otherX" hidden><input id="otherNote" type="text" maxlength="200" placeholder="โปรดระบุรายการค่าใช้จ่ายอื่น ๆ" value="${esc(v.otherNote || '')}"></div>` : ''}</div>`).join('')}</div>
+      <div class="total" aria-live="polite"><div class="tx">รวมทั้งสิ้น</div><div class="a" id="tot">จำนวน 0.00 บาท</div><div class="tx" id="tott">(ศูนย์บาทถ้วน)</div></div>
+    </section>
+
+    <section class="glass pad step"><h2><span>4</span>แหล่งเงินและการจ่ายเงิน</h2>
+      <div class="form-grid c2">
+        <div><label class="l" for="fundType">ประเภทเงินที่ใช้<span class="req">*</span></label>
+          <select id="fundType"><option value="">— เลือกประเภทเงิน —</option>${Object.keys(FUND).map(k => `<option ${v.fundType === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+        <div id="fsW" hidden><label class="l" for="fundSub" id="fsL">หมวด<span class="req">*</span></label><select id="fundSub"></select></div>
+        <div class="full" id="foW" hidden><label class="l" for="fundOther">ระบุหมวดเงินรายได้สถานศึกษา<span class="req">*</span></label><input id="fundOther" type="text" maxlength="150" value="${esc(v.fundOther || '')}"></div>
+        ${dateBtn('payDate', 'วันที่จ่ายเงินยืม', 1)}
+        <div><label class="l" for="payMethod">วิธีการจ่าย<span class="req">*</span></label>
+          <select id="payMethod"><option value="">— เลือกวิธีการจ่าย —</option>${['โอนผ่านบัญชีธนาคาร', 'สั่งจ่ายเช็ค'].map(k => `<option ${v.payMethod === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+      </div>
+      <div class="due" id="due" hidden></div>
+    </section>
+
+    <div class="alert err" id="ferr" role="alert" hidden></div>
+    <div class="formbar">${editing ? '<button type="button" class="btn ghost" id="cancelEdit">ยกเลิกการแก้ไข</button>' : '<button type="reset" class="btn ghost" id="resetBtn">ล้างฟอร์ม</button>'}
+      <button type="submit" class="btn gold" id="saveBtn">${ico('check')}${editing ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูล'}</button></div>
+  </form>`;
+  bindForm(editing);
+}
+
+function bindForm(editing) {
+  const f = $('#f'), val = id => $('#' + id).value;
+  const isAdmin = !!(session.user && session.user.role === 'admin');
+  const refreshDates = () => {
+    ['startDate', 'endDate', 'payDate'].forEach(k => {
+      const b = $('#d_' + k), t = $('.txt', b);
+      t.innerHTML = DATES[k] ? esc(thDate(DATES[k], true)) : '<span class="ph">เลือกวันที่จากปฏิทิน</span>';
+      b.classList.remove('bad');
+    });
+    const type = val('loanType'), d = dueInfo(type, DATES.endDate, DATES.payDate), box = $('#due');
+    if (d) {
+      const txt = d.left < 0 ? `<b>เลยกำหนดแล้ว ${-d.left} วัน</b>` : d.left === 0 ? '<b>ครบกำหนดวันนี้</b>' : `เหลืออีก <b>${d.left}</b> วัน`;
+      box.hidden = false;
+      box.innerHTML = `กำหนดส่งคืนเงินยืม: <b>ภายในวันที่ ${thDate(d.date, true)}</b> (${txt})` + (type === LT_PROJECT ? '<br><small>นับวันที่จ่ายเงินยืมเป็นวันที่ 1 · ภายใน 30 วัน</small>' : '<br><small>นับวันถัดจากวันที่กลับจากราชการเป็นวันที่ 1 · ภายใน 15 วัน</small>');
+    } else box.hidden = true;
+  };
+  $$('.date-btn', f).forEach(b => b.onclick = () => {
+    const k = b.dataset.k;
+    openDatePicker({
+      value: DATES[k], title: $('#lb_' + k).textContent.replace('*', ''),
+      min: k === 'endDate' ? (DATES.startDate || '') : '',
+      onPick: iso => {
+        DATES[k] = iso;
+        if (k === 'startDate' && (!DATES.endDate || DATES.endDate < iso)) DATES.endDate = iso;
+        refreshDates();
+      }
+    });
+  });
+  const syncType = () => {
+    const t = val('loanType');
+    $$('.trip', f).forEach(e => e.hidden = t !== LT_TRIP);
+    $$('.proj', f).forEach(e => e.hidden = t !== LT_PROJECT);
+    $('#detailL').innerHTML = (t === LT_TRIP ? 'รายละเอียดการไปราชการ (เรื่อง/สถานที่)' : t === LT_PROJECT ? 'รายละเอียดโครงการ/กิจกรรม (ชื่อโครงการ/กิจกรรม)' : 'รายละเอียด') + '<span class="req">*</span>';
+    refreshDates();
+  };
+  $('#loanType').onchange = syncType;
+  const syncFund = () => {
+    const t = val('fundType'), sub = $('#fundSub'), keep = sub.value || (editing && editing.fundSub) || '';
+    $('#fsW').hidden = !t;
+    if (t) {
+      $('#fsL').innerHTML = (t === 'เงินอุดหนุน' ? 'เลือกประเภทเงินอุดหนุน' : 'เลือกหมวดเงินรายได้สถานศึกษา') + '<span class="req">*</span>';
+      sub.innerHTML = '<option value="">— เลือก —</option>' + FUND[t].map(x => `<option ${x === keep ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    }
+    $('#foW').hidden = !(t === 'เงินรายได้สถานศึกษา' && sub.value === FUND_OTHER);
+  };
+  $('#fundType').onchange = () => { $('#fundSub').innerHTML = ''; syncFund(); };
+  $('#fundSub').onchange = syncFund;
+
+  /* ตัวเลข */
+  const recalc = () => {
+    let sat = 0;
+    ITEMS.forEach(([k]) => { const n = parseFloat($('#m_' + k).value); if (isFinite(n)) sat += Math.round(n * 100); });
+    $('#tot').textContent = 'จำนวน ' + fmt(sat / 100) + ' บาท';
+    $('#tott').textContent = '(' + bahtText(sat / 100) + ')';
+    $('#otherX').hidden = !(parseFloat($('#m_other').value) > 0);
+  };
+  $$('[data-money]', f).forEach(inp => {
+    inp.addEventListener('input', () => {
+      let s = inp.value.replace(/[^\d.]/g, ''); const i = s.indexOf('.');
+      if (i >= 0) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/\./g, '').slice(0, 2);
+      inp.value = s; recalc();
+    });
+    inp.addEventListener('blur', () => { inp.value = (inp.value === '' || inp.value === '.' || !isFinite(parseFloat(inp.value))) ? '' : parseFloat(inp.value).toFixed(2); recalc(); });
+  });
+  $('#contractNo').addEventListener('input', e => {
+    let s = e.target.value.replace(/[^\d/]/g, ''); const i = s.indexOf('/');
+    if (i >= 0) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/\//g, '');
+    e.target.value = s;
+  });
+
+  /* เพิ่มรายชื่อผู้ยืมใหม่ (ตำแหน่งเลือกเองในฟอร์ม ไม่ผูกกับชื่อ) */
+  const normName = x => String(x || '').replace(/\s+/g, ' ').trim();
+  const bInp = $('#borrower');
+  $('#addBorrower').onclick = async () => {
+    const r = await openModal({
+      title: 'เพิ่มผู้ยืมใหม่', ok: 'เพิ่ม',
+      body: `<label class="l" for="nv">ชื่อ-สกุลผู้ยืม (รวมคำนำหน้า)</label><input id="nv" type="text" maxlength="150" autocomplete="off">`,
+      onSubmit: async form => { const value = normName($('#nv', form).value); OPTS = await api({ action: 'addOption', type: 'borrower', value }); return { value }; }
+    });
+    if (r) {
+      $('#borrowerList').innerHTML = OPTS.borrowers.map(x => `<option value="${esc(x)}"></option>`).join('');
+      bInp.value = r.value; bInp.classList.remove('bad'); toast('เพิ่มชื่อผู้ยืมแล้ว');
+    }
+  };
+
+  f.addEventListener('input', e => e.target.classList.remove('bad'));
+  f.addEventListener('change', e => e.target.classList.remove('bad'));
+  const rs = $('#resetBtn');
+  if (rs) rs.onclick = () => setTimeout(() => { DATES = { startDate: '', endDate: '', payDate: '' }; $('#fundSub').innerHTML = ''; syncType(); syncFund(); recalc(); $('#ferr').hidden = true; }, 0);
+  const ce = $('#cancelEdit'); if (ce) ce.onclick = () => { EDIT = null; location.hash = EDIT_BACK; };
+
+  syncType(); syncFund(); recalc();
+
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const er = $('#ferr'); er.hidden = true;
+    $$('.bad', f).forEach(x => x.classList.remove('bad'));
+    const loan = {
+      contractNo: val('contractNo').trim(), borrower: val('borrower'), position: val('position'), loanType: val('loanType'), detail: val('detail').trim(),
+      startDate: DATES.startDate, endDate: DATES.endDate, payDate: DATES.payDate,
+      otherNote: val('otherNote').trim(), fundType: val('fundType'), fundSub: val('fundSub'), fundOther: val('fundOther').trim(), payMethod: val('payMethod')
+    };
+    ITEMS.forEach(([k]) => loan[k] = val('m_' + k));
+    /* ตรวจเบื้องต้นฝั่งหน้าเว็บ (เซิร์ฟเวอร์ตรวจซ้ำอีกครั้ง) */
+    const miss = (id, msg) => { const el = $('#' + id); el.classList.add('bad'); er.textContent = msg; er.hidden = false; el.focus && el.focus(); return false; };
+    if (editing && isAdmin && !/^\d{1,6}\/\d{4}$/.test(loan.contractNo)) return miss('contractNo', 'เลขที่สัญญาต้องเป็นรูปแบบ เลขที่/ปีงบประมาณ เช่น 31/2570');
+    loan.borrower = normName(loan.borrower);
+    if (!loan.borrower) return miss('borrower', 'กรุณาเลือกผู้ยืม');
+    if (OPTS.borrowers.indexOf(loan.borrower) < 0 && !(editing && editing.borrower === loan.borrower)) return miss('borrower', 'ไม่พบชื่อ “' + loan.borrower + '” ในรายชื่อ กรุณาเลือกจากรายการ หรือกด “เพิ่มชื่อผู้ยืมใหม่”');
+    if (!loan.position) return miss('position', 'กรุณาเลือกตำแหน่ง');
+    if (!loan.loanType) return miss('loanType', 'กรุณาเลือกกรณีการยืม');
+    if (!loan.detail) return miss('detail', 'กรุณากรอกรายละเอียด');
+    if (loan.loanType === LT_TRIP) { if (!loan.startDate) return miss('d_startDate', 'กรุณาเลือกวันที่เริ่มไปราชการ'); if (!loan.endDate) return miss('d_endDate', 'กรุณาเลือกวันที่กลับจากราชการ'); }
+    if (!ITEMS.some(([k]) => parseFloat(loan[k]) > 0)) return miss('m_allowance', 'กรุณากรอกรายละเอียดการยืมอย่างน้อย 1 รายการ');
+    if (parseFloat(loan.other) > 0 && !loan.otherNote) return miss('otherNote', 'กรุณาระบุรายการค่าใช้จ่ายอื่น ๆ');
+    if (!loan.fundType) return miss('fundType', 'กรุณาเลือกประเภทเงินที่ใช้');
+    if (!loan.fundSub) return miss('fundSub', 'กรุณาเลือกหมวดของ' + loan.fundType);
+    if (loan.fundSub === FUND_OTHER && !loan.fundOther) return miss('fundOther', 'กรุณาระบุหมวดเงินรายได้สถานศึกษา (อื่น ๆ)');
+    if (!loan.payDate) return miss('d_payDate', 'กรุณาเลือกวันที่จ่ายเงินยืม');
+    if (!loan.payMethod) return miss('payMethod', 'กรุณาเลือกวิธีการจ่าย');
+
+    const b = $('#saveBtn'), old = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="spin"></span>กำลังบันทึก…';
+    try {
+      if (editing) { await api({ action: 'updateLoan', id: editing.id, loan }); toast('บันทึกการแก้ไขแล้ว'); EDIT = null; location.hash = EDIT_BACK; }
+      else {
+        const res = await api({ action: 'createLoan', loan });
+        toast('บันทึกเงินยืมสัญญาเลขที่ ' + (res.contractNo || '') + ' เรียบร้อย' + lineNote(res));
+        viewForm();
+      }
+    } catch (ex) { er.textContent = ex.message; er.hidden = false; er.scrollIntoView({ block: 'center' }); b.disabled = false; b.innerHTML = old; }
+  };
+}
+
+/* =====================================================================
+   ติดตาม/เคลียร์เงินยืม · รายการที่คืนเงินแล้ว (เจ้าหน้าที่ทุกคนแก้ไข/ลบ/ยกเลิกการคืนได้)
+   ===================================================================== */
+const LST = { open: { items: [], q: '', level: '' }, returned: { items: [], q: '', level: '' } };
+let LMODE = 'open';
+const viewTrack = () => viewList('open');
+const viewReturned = () => viewList('returned');
+
+async function viewList(mode) {
+  LMODE = mode; const S = LST[mode], ret = mode === 'returned';
+  mount(`<span class="eyebrow">เจ้าหน้าที่</span>
+    <h1 class="page-title">${ret ? 'รายการที่คืนเงินสมบูรณ์แล้ว' : 'ติดตามและเคลียร์เงินยืม'}</h1>
+    <p class="lead">${ret
+      ? 'หากกดคืนเงินสมบูรณ์ผิดรายการ กด “ยกเลิกการคืนเงิน” รายการนั้นจะกลับมาเป็นเงินยืมค้างและแสดงในทะเบียนเงินยืมสาธารณะตามเดิม (นับระยะเวลาต่อจากวันเดิม) · แก้ไขหรือลบรายการได้ด้วยปุ่มท้ายแถว'
+      : 'ติ๊กช่อง “คืนเงินสมบูรณ์” เมื่อผู้ยืมส่งคืน/เคลียร์เงินยืมครบถ้วนแล้ว รายการนั้นจะหายไปจากทะเบียนเงินยืมสาธารณะทันที (หากกดผิด ยกเลิกได้ที่เมนู “คืนเงินแล้ว”) · แก้ไขหรือลบรายการได้ด้วยปุ่มท้ายแถว'}</p>
+    <div class="glass">
+      <div class="pad" style="padding-bottom:0"><div class="toolbar">
+        <div class="search">${ico('search')}<label class="sr-only" for="tq">ค้นหา</label><input id="tq" type="search" placeholder="ค้นหาเลขที่สัญญา ผู้ยืม หรือกิจกรรม" autocomplete="off"></div>
+        ${ret ? '' : '<select id="tl" style="width:auto;min-width:190px" aria-label="กรองตามสถานะ"><option value="">ทุกสถานะ</option><option value="red">ครบกำหนดการส่งคืน</option><option value="yellow">เตือนให้คืน/เคลียร์</option><option value="green">ปกติ</option></select>'}
+        <div class="meta"><span id="tcount"></span><button type="button" class="icon-btn" id="trf" aria-label="รีเฟรช">${ico('refresh')}</button></div>
+      </div></div>
+      <div class="tbl-wrap" id="ttbl"><div class="pad"><div class="sk"></div></div></div>
+    </div>`);
+  $('#tq').value = S.q;
+  $('#tq').oninput = debounce(e => { S.q = e.target.value; drawList(); }, 120);
+  const tl = $('#tl'); if (tl) { tl.value = S.level; tl.onchange = e => { S.level = e.target.value; drawList(); }; }
+  $('#trf').onclick = () => loadList(true);
+  loadList();
+}
+
+async function loadList(manual) {
+  const mode = LMODE;
+  try {
+    const d = await api({ action: 'listLoans', scope: mode });
+    LST[mode].items = d.items; if (mode === LMODE) drawList(); if (manual) toast('อัปเดตข้อมูลแล้ว');
+  } catch (e) { const t = $('#ttbl'); if (t) t.innerHTML = `<div class="pad"><div class="alert err">${esc(e.message)}</div></div>`; }
+}
+
+function drawList() {
+  const box = $('#ttbl'); if (!box) return;
+  const S = LST[LMODE], ret = LMODE === 'returned', q = S.q.trim().toLowerCase();
+  const rows = S.items.filter(r => (!S.level || r.status.level === S.level) && (!q || (r.contractNo + ' ' + r.borrower + ' ' + r.detail).toLowerCase().indexOf(q) >= 0));
+  $('#tcount').textContent = rows.length + ' รายการ';
+  if (!rows.length) { box.innerHTML = `<div class="empty">${ico('inbox')}<div><b>${S.items.length ? 'ไม่พบรายการที่ตรงกับเงื่อนไข' : (ret ? 'ยังไม่มีรายการที่คืนเงินสมบูรณ์' : 'ไม่มีรายการเงินยืมคงค้าง')}</b></div></div>`; return; }
+  const actions = r => `<div class="row-acts" style="justify-content:flex-start">${ret ? `<button type="button" class="btn ghost sm" data-unret>${ico('undo')}ยกเลิกการคืนเงิน</button>` : ''}<button type="button" class="icon-btn" data-edit aria-label="แก้ไข สัญญา ${esc(r.contractNo)}" title="แก้ไข">${ico('edit')}</button><button type="button" class="icon-btn danger" data-del aria-label="ลบ สัญญา ${esc(r.contractNo)}" title="ลบ">${ico('trash')}</button></div>`;
+  const who = r => `<td data-label="ผู้ยืม / กิจกรรม" class="who-cell"><b>${esc(r.borrower)}</b><small>${esc(r.detail)}</small><span class="sub">${esc(r.loanType)} · ${esc(r.position)}</span></td>`;
+  const head = ret
+    ? '<th scope="col">เลขที่สัญญา</th><th scope="col">ผู้ยืม / กิจกรรม</th><th scope="col" class="num">ยอดเงิน (บาท)</th><th scope="col">คืนเงินเมื่อ</th><th scope="col">จัดการ</th>'
+    : '<th scope="col">เลขที่สัญญา</th><th scope="col">ผู้ยืม / กิจกรรม</th><th scope="col" class="num">ยอดเงิน (บาท)</th><th scope="col">กำหนดคืน</th><th scope="col">สถานะ</th><th scope="col">คืนเงินสมบูรณ์</th><th scope="col">จัดการ</th>';
+  const body = rows.map(r => ret
+    ? `<tr data-id="${esc(r.id)}"><td data-label="เลขที่สัญญา"><b>${esc(r.contractNo)}</b></td>${who(r)}<td data-label="ยอดเงิน (บาท)" class="num">${fmt(r.total)}</td>
+        <td data-label="คืนเงินเมื่อ">${esc(thDate((r.returnedAt || '').slice(0, 10)))} ${esc((r.returnedAt || '').slice(11, 16))} น.<span class="sub">โดย ${esc(r.returnedBy || '-')}</span></td>
+        <td data-label="จัดการ">${actions(r)}</td></tr>`
+    : `<tr data-id="${esc(r.id)}"><td data-label="เลขที่สัญญา"><b>${esc(r.contractNo)}</b></td>${who(r)}<td data-label="ยอดเงิน (บาท)" class="num">${fmt(r.total)}</td>
+        <td data-label="กำหนดคืน">${esc(thDate(r.status.dueDate))}</td><td data-label="สถานะ">${badge(r.status.level, r.status.overdueDays)}</td>
+        <td data-label="คืนเงินสมบูรณ์"><label class="check"><input type="checkbox" data-ret aria-label="คืนเงินสมบูรณ์ สัญญา ${esc(r.contractNo)}"> <span>คืนเงินสมบูรณ์</span></label></td>
+        <td data-label="จัดการ">${actions(r)}</td></tr>`).join('');
+  box.innerHTML = `<table class="rt"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  if (!box._bound) { box._bound = true; box.addEventListener('change', trackChange); box.addEventListener('click', trackClick); }
+}
+const trackRow = el => { const tr = el.closest('tr[data-id]'); return tr ? LST[LMODE].items.find(x => x.id === tr.dataset.id) : null; };
+async function trackChange(e) {
+  const cb = e.target.closest('[data-ret]'); if (!cb) return;
+  const r = trackRow(cb); if (!r) return;
+  cb.checked = false;
+  const ok = await openModal({
+    title: 'ยืนยันการคืนเงินสมบูรณ์',
+    body: `<p style="margin:0">บันทึกว่า <b>${esc(r.borrower)}</b> คืน/เคลียร์เงินยืมสัญญาเลขที่ <b>${esc(r.contractNo)}</b> จำนวน <b>${fmt(r.total)}</b> บาท เรียบร้อยแล้ว?<br><small style="color:var(--ink-2)">รายการนี้จะไม่แสดงในทะเบียนเงินยืมสาธารณะอีก และระบบจะส่งการ์ดแจ้งผู้ยืมทาง LINE (ถ้าผูกบัญชีไว้) · หากกดผิด ยกเลิกได้ที่เมนู “คืนเงินแล้ว”</small></p>`,
+    ok: 'ยืนยัน คืนเงินสมบูรณ์',
+    onSubmit: () => api({ action: 'markReturned', id: r.id, returned: true })
+  });
+  if (ok) { toast('บันทึกการคืนเงินสมบูรณ์แล้ว' + lineNote(ok)); loadList(); }
+}
+async function trackClick(e) {
+  const ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]'), un = e.target.closest('[data-unret]');
+  if (!ed && !dl && !un) return;
+  const r = trackRow(e.target); if (!r) return;
+  if (un) {
+    const ok = await openModal({
+      title: 'ยกเลิกการคืนเงิน', danger: true, ok: 'ยกเลิกการคืนเงิน (กลับเป็นค้าง)',
+      body: `<p style="margin:0">ยกเลิกสถานะ “คืนเงินสมบูรณ์” ของ <b>${esc(r.borrower)}</b> สัญญาเลขที่ <b>${esc(r.contractNo)}</b> จำนวน <b>${fmt(r.total)}</b> บาท?<br><small style="color:var(--ink-2)">รายการจะกลับไปเป็นเงินยืมค้าง และแสดงในทะเบียนเงินยืมสาธารณะอีกครั้ง (ไม่ส่ง LINE)</small></p>`,
+      onSubmit: () => api({ action: 'markReturned', id: r.id, returned: false })
+    });
+    if (ok) { toast('ยกเลิกการคืนเงินแล้ว รายการกลับไปเป็นเงินยืมค้าง'); loadList(); }
+    return;
+  }
+  if (ed) { EDIT = r; EDIT_BACK = '#/' + (LMODE === 'returned' ? 'returned' : 'track'); location.hash = '#/new'; if (location.hash === '#/new') route(); return; }
+  const ok = await openModal({
+    title: 'ลบรายการเงินยืม', danger: true, ok: 'ลบรายการ',
+    body: `<p style="margin:0">ต้องการลบสัญญาเลขที่ <b>${esc(r.contractNo)}</b> ของ <b>${esc(r.borrower)}</b> จำนวน <b>${fmt(r.total)}</b> บาท ใช่หรือไม่?<br><small style="color:var(--red-700)">รายการจะหายจากระบบ (ระบบเก็บประวัติการลบไว้ในชีต AuditLog)</small></p>`,
+    onSubmit: () => api({ action: 'deleteLoan', id: r.id })
+  });
+  if (ok) { toast('ลบรายการแล้ว'); loadList(); }
+}
+
+/* =====================================================================
+   รายงานทะเบียนคุมเงินยืม — ดาวน์โหลด PDF (ฟอนต์ TH SarabunPSK 16pt) / CSV
+   รูปแบบตามสมุดทะเบียน: ก. รายการจ่ายเงินยืม · ข. รายการส่งใช้เงินยืม
+   ===================================================================== */
+const RP = { items: null, fy: null, scope: 'all', from: '', to: '' };
+const fyBE = iso => { const m = /^(\d{4})-(\d{2})/.exec(iso || ''); return m ? +m[1] + (+m[2] >= 10 ? 1 : 0) + 543 : 0; };
+const thShort = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? (+m[3]) + ' ' + TH_MS[+m[2] - 1] + ' ' + String(+m[1] + 543).slice(-2) : '-'; };
+const thNumDate = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + (+m[1] + 543) : ''; };
+const cnoNum = c => { const m = /^(\d+)\//.exec(String(c || '')); return m ? +m[1] : 0; };
+const fundOf = l => (l.fundType || '') + (l.fundSub ? ' ' + (l.fundSub === FUND_OTHER ? (l.fundOther || l.fundSub) : l.fundSub) : '');
+const fundShort = l => {   /* ย่อประเภทเงินสำหรับช่องแคบในทะเบียน */
+  if (l.fundType === 'เงินอุดหนุน') {
+    const sub = l.fundSub === 'อุดหนุนการจัดการเรียนการสอน' ? 'เรียนการสอน' : l.fundSub === 'อุดหนุนกิจกรรมพัฒนาผู้เรียน' ? 'พัฒนาผู้เรียน' : l.fundSub;
+    return 'เงินอุดหนุน' + (sub ? ' (' + sub + ')' : '');
+  }
+  return 'เงินรายได้ ' + (l.fundSub === FUND_OTHER ? (l.fundOther || l.fundSub) : String(l.fundSub || '').replace('ห้องเรียนพิเศษ ', ''));
+};
+const retDate = l => l.returned ? String(l.returnedAt || '').slice(0, 10) : '';
+
+function reportRows() {
+  return (RP.items || []).filter(l =>
+    (!RP.fy || fyBE(l.payDate) === RP.fy) &&
+    (RP.scope === 'all' || (RP.scope === 'open' ? !l.returned : l.returned)) &&
+    (!RP.from || l.payDate >= RP.from) && (!RP.to || l.payDate <= RP.to))
+    .sort((a, b) => (a.payDate < b.payDate ? -1 : a.payDate > b.payDate ? 1 : 0) || cnoNum(a.contractNo) - cnoNum(b.contractNo));
+}
+function reportTotals(rows) {
+  let loan = 0, back = 0;
+  rows.forEach(l => { loan += Math.round(l.total * 100); if (l.returned) back += Math.round(l.total * 100); });
+  return { n: rows.length, loan: loan / 100, back: back / 100, left: (loan - back) / 100 };
+}
+
+async function viewReport() {
+  mount(`<span class="eyebrow">เจ้าหน้าที่</span>
+    <h1 class="page-title">รายงานทะเบียนคุมเงินยืม</h1>
+    <p class="lead">เลือกเงื่อนไข แล้วดาวน์โหลดเป็นไฟล์ <b>PDF</b> (รูปแบบทะเบียนคุมเงินยืม ก. รายการจ่ายเงินยืม / ข. รายการส่งใช้เงินยืม) หรือไฟล์ <b>CSV</b> สำหรับเปิดใน Excel</p>
+    <div id="rbox"><div class="glass pad"><div class="sk"></div></div></div>`);
+  try { RP.items = (await api({ action: 'listLoans', scope: 'all' })).items; }
+  catch (e) { $('#rbox').innerHTML = `<div class="alert err">${esc(e.message)}</div>`; return; }
+  const cur = fyBE(todayISO()), set = {}; set[cur] = 1; RP.items.forEach(l => { const y = fyBE(l.payDate); if (y) set[y] = 1; });
+  const years = Object.keys(set).map(Number).sort((a, b) => b - a);
+  if (RP.fy === null) RP.fy = cur;
+  $('#rbox').innerHTML = `<div class="glass pad"><div class="form-grid c2">
+      <div><label class="l" for="rfy">ปีงบประมาณ</label><select id="rfy"><option value="0">ทุกปีงบประมาณ</option>${years.map(y => `<option value="${y}" ${y === RP.fy ? 'selected' : ''}>ปีงบประมาณ ${y} (1 ต.ค. ${y - 1} – 30 ก.ย. ${y})</option>`).join('')}</select></div>
+      <div><label class="l" for="rsc">รายการที่ต้องการ</label><select id="rsc"><option value="all">ทั้งหมด (ค้างอยู่และคืนเงินแล้ว)</option><option value="open">เฉพาะที่ยังค้างอยู่</option><option value="returned">เฉพาะที่คืนเงินสมบูรณ์แล้ว</option></select></div>
+      <div><div class="lbrow"><label class="l" id="lb_rf">ตั้งแต่วันที่ยืม (ไม่บังคับ)</label><button type="button" class="linkbtn" data-clr="from">ล้าง</button></div>
+        <button type="button" class="date-btn" id="rf" data-k="from" aria-labelledby="lb_rf rf">${ico('cal')}<span class="txt"></span></button></div>
+      <div><div class="lbrow"><label class="l" id="lb_rt">ถึงวันที่ยืม (ไม่บังคับ)</label><button type="button" class="linkbtn" data-clr="to">ล้าง</button></div>
+        <button type="button" class="date-btn" id="rt" data-k="to" aria-labelledby="lb_rt rt">${ico('cal')}<span class="txt"></span></button></div>
+    </div>
+    <div class="rep-sum" id="rsum" aria-live="polite"></div>
+    <div class="rep-acts">
+      <button type="button" class="btn gold" id="rpdf">${ico('download')}ดาวน์โหลด PDF</button>
+      <button type="button" class="btn blue" id="rcsv">${ico('download')}ดาวน์โหลด CSV</button>
+    </div>
+    <p class="hint" style="margin-top:12px">PDF: เมื่อกดแล้วจะเปิดหน้ารายงานและเรียกหน้าต่างพิมพ์ ให้เลือกปลายทางเป็น <b>“บันทึกเป็น PDF”</b> (Save as PDF) · กระดาษ A4 แนวนอน ฟอนต์ TH SarabunPSK ขนาด 16 pt</p></div>`;
+  $('#rsc').value = RP.scope;
+  const sync = () => {
+    ['from', 'to'].forEach(k => { $('.txt', $('[data-k=' + k + ']')).innerHTML = RP[k] ? esc(thDate(RP[k], true)) : '<span class="ph">ทุกวัน (ไม่จำกัด)</span>'; });
+    const t = reportTotals(reportRows());
+    $('#rsum').innerHTML = `<div><b>${t.n}</b><span>รายการ</span></div><div><b>${fmt(t.loan)}</b><span>ยอดเงินยืม (บาท)</span></div><div><b>${fmt(t.back)}</b><span>คืนแล้ว (บาท)</span></div><div><b>${fmt(t.left)}</b><span>คงค้าง (บาท)</span></div>`;
+    $('#rpdf').disabled = $('#rcsv').disabled = !t.n;
+  };
+  $('#rfy').onchange = e => { RP.fy = +e.target.value; sync(); };
+  $('#rsc').onchange = e => { RP.scope = e.target.value; sync(); };
+  $$('.date-btn', $('#rbox')).forEach(b => b.onclick = () => {
+    const k = b.dataset.k;
+    openDatePicker({ value: RP[k], title: k === 'from' ? 'ตั้งแต่วันที่ยืม' : 'ถึงวันที่ยืม', min: k === 'to' ? RP.from : '', onPick: iso => { RP[k] = iso; if (RP.to && RP.from > RP.to) RP.to = RP.from; sync(); } });
+  });
+  $$('[data-clr]', $('#rbox')).forEach(b => b.onclick = () => { RP[b.dataset.clr] = ''; sync(); });
+  $('#rpdf').onclick = () => openReport(reportHtml(reportRows()));
+  $('#rcsv').onclick = () => downloadCsv(reportRows());
+  sync();
+}
+
+function reportTitleLines() {
+  const fy = RP.fy ? `ปีงบประมาณ พ.ศ. ${RP.fy} (1 ตุลาคม ${RP.fy - 1} – 30 กันยายน ${RP.fy})` : 'ทุกปีงบประมาณ';
+  const sc = { all: 'ทั้งหมด', open: 'เฉพาะรายการที่ยังค้างอยู่', returned: 'เฉพาะรายการที่คืนเงินสมบูรณ์แล้ว' }[RP.scope];
+  const rg = (RP.from || RP.to) ? ' · วันที่ยืม ' + (RP.from ? 'ตั้งแต่ ' + thDate(RP.from, true) : '') + (RP.to ? ' ถึง ' + thDate(RP.to, true) : '') : '';
+  return { fy, cond: 'รายการ: ' + sc + rg };
+}
+
+function reportHtml(rows) {
+  const t = reportTotals(rows), ti = reportTitleLines(), who = session.user ? session.user.name : '';
+  const dash = '-';
+  const body = rows.length ? rows.map((l, i) => `<tr>
+      <td class="c">${i + 1}</td><td class="c">${esc(thShort(l.payDate))}</td><td class="c">${esc(l.contractNo)}</td><td>${esc(l.borrower)}</td><td>${esc(l.detail)}</td>
+      <td class="r">${fmt(l.total)}</td><td>${esc(fundShort(l))}</td>
+      <td>${esc(l.borrower)}</td><td>${l.returned ? esc(fundShort(l)) : dash}</td><td class="c">${l.returned ? esc(thShort(retDate(l))) : dash}</td>
+      <td class="r">${l.returned ? fmt(l.total) : dash}</td><td class="r">${l.returned ? dash : fmt(l.total)}</td></tr>`).join('')
+    : '<tr><td colspan="12" class="c w">ไม่มีรายการตามเงื่อนไขที่เลือก</td></tr>';
+  return `<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ทะเบียนคุมเงินยืมทางราชการ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+<style>
+@page{size:A4 landscape;margin:12mm 10mm 14mm;@bottom-center{content:"หน้า " counter(page) " / " counter(pages);font-family:'TH SarabunPSK','TH Sarabun New','Sarabun',sans-serif;font-size:16pt}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff}
+body{font-family:'TH SarabunPSK','TH Sarabun New','THSarabunNew','Sarabun','Noto Sans Thai',sans-serif;font-size:16pt;line-height:1.15;color:#000;padding:10px 14px}
+.bar{position:sticky;top:0;background:#eef4ff;border:1px solid #9cb8e6;padding:8px 12px;margin:0 0 10px;display:flex;gap:12px;align-items:center;font-size:16pt}
+.bar button{font:inherit;padding:4px 16px;cursor:pointer}
+.t{text-align:center;font-weight:700;margin:0}
+.m{text-align:center;margin:0}
+table{width:100%;border-collapse:collapse;table-layout:auto;margin-top:8px}
+th,td{border:1px solid #000;padding:1px 3px;vertical-align:top;overflow-wrap:break-word}
+th{text-align:center;vertical-align:middle;font-weight:700}
+td.c{text-align:center;white-space:nowrap}td.r{text-align:right;white-space:nowrap}td.w{white-space:normal}
+thead{display:table-header-group}tfoot{display:table-row-group}
+tr{break-inside:avoid;page-break-inside:avoid}
+tfoot td{font-weight:700}
+.sign{display:flex;justify-content:space-around;margin-top:22px;break-inside:avoid;page-break-inside:avoid}
+.sign>div{text-align:center;width:32%;white-space:nowrap}
+.sign .ln{margin-top:26px}
+.note{margin-top:8px}
+@media print{.bar{display:none}body{padding:0}}
+</style></head><body>
+<div class="bar"><button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>เลือกปลายทางเป็น “บันทึกเป็น PDF” · A4 แนวนอน</span></div>
+<p class="t">ทะเบียนคุมเงินยืมทางราชการ</p>
+<p class="t">โรงเรียนพิมานพิทยาสรรค์ กลุ่มบริหารงบประมาณ</p>
+<p class="m">${esc(ti.fy)}</p>
+<p class="m">${esc(ti.cond)} · ข้อมูล ณ วันที่ ${esc(thDate(todayISO(), true))}</p>
+<table>
+<colgroup><col style="width:3%"><col style="width:8%"><col style="width:7%"><col style="width:10.5%"><col style="width:11.5%"><col style="width:8.5%"><col style="width:9.5%"><col style="width:10.5%"><col style="width:8%"><col style="width:8.5%"><col style="width:7%"><col style="width:8%"></colgroup>
+<thead>
+<tr><th rowspan="2">ที่</th><th colspan="6">ก. รายการจ่ายเงินยืม</th><th colspan="5">ข. รายการส่งใช้เงินยืม</th></tr>
+<tr><th>วันที่ยืม</th><th>เลขที่สัญญายืม</th><th>ชื่อ-สกุล</th><th>รายการที่ยืม</th><th>จำนวนเงิน (บาท)</th><th>ประเภทเงิน</th><th>ชื่อ-สกุล</th><th>ประเภทเงินที่คืน</th><th>วันที่คืน</th><th>จำนวนเงินที่คืน (บาท)</th><th>จำนวนคงค้างที่ยังไม่คืน (บาท)</th></tr>
+</thead>
+<tbody>${body}</tbody>
+<tfoot><tr><td colspan="5" class="r">รวม ${t.n} รายการ</td><td class="r">${fmt(t.loan)}</td><td colspan="4"></td><td class="r">${fmt(t.back)}</td><td class="r">${fmt(t.left)}</td></tr></tfoot>
+</table>
+<div class="sign">
+<div><div class="ln">ลงชื่อ ..............................</div><div>(${esc(who || '..............................')})</div><div>ผู้จัดทำ (เจ้าหน้าที่การเงิน)</div></div>
+<div><div class="ln">ลงชื่อ ..............................</div><div>(..............................)</div><div>ผู้ตรวจสอบ</div></div>
+<div><div class="ln">ลงชื่อ ..............................</div><div>(..............................)</div><div>ผู้อำนวยการสถานศึกษา</div></div>
+</div>
+<script>window.addEventListener('load',function(){var f=(document.fonts&&document.fonts.ready)?document.fonts.ready:Promise.resolve();f.then(function(){setTimeout(function(){window.print()},500)})})<\/script>
+</body></html>`;
+}
+
+function openReport(html) {
+  const w = window.open('', '_blank');
+  if (w) { w.document.open(); w.document.write(html); w.document.close(); return; }
+  const f = document.createElement('iframe');   /* เบราว์เซอร์บล็อกป๊อปอัป → พิมพ์ผ่านเฟรมแทน */
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; f.srcdoc = html;
+  document.body.appendChild(f); setTimeout(() => f.remove(), 120000);
+  toast('หากไม่มีหน้าต่างพิมพ์ขึ้น ให้อนุญาตป๊อปอัปของเว็บนี้ แล้วกดอีกครั้ง', true);
+}
+
+function csvCell(v) {
+  let s = v == null ? '' : String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;   /* กันสูตรใน Excel */
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function downloadCsv(rows) {
+  const head = ['ลำดับ', 'วันที่ยืม', 'เลขที่สัญญายืม', 'ชื่อ-สกุล', 'ตำแหน่ง', 'กรณีการยืม', 'รายการที่ยืม', 'วันที่เริ่มไปราชการ', 'วันที่กลับจากราชการ']
+    .concat(ITEMS.map(x => x[1]), ['จำนวนเงิน', 'ประเภทเงิน', 'หมวดเงิน', 'วิธีการจ่าย', 'กำหนดคืน', 'สถานะ', 'ประเภทเงินที่คืน', 'วันที่คืน', 'จำนวนเงินที่คืน', 'จำนวนคงค้างที่ยังไม่คืน', 'ผู้บันทึกการคืน']);
+  const lines = [head.map(csvCell).join(',')];
+  rows.forEach((l, i) => {
+    const sub = l.fundSub === FUND_OTHER ? (l.fundOther || l.fundSub) : l.fundSub;
+    const st = l.returned ? 'คืนเงินสมบูรณ์' : (l.status.level === 'red' ? 'ครบกำหนดการส่งคืน (เลยกำหนด ' + l.status.overdueDays + ' วัน)' : l.status.level === 'yellow' ? 'เตือนให้คืน/เคลียร์' : 'ปกติ');
+    lines.push([i + 1, thNumDate(l.payDate), l.contractNo, l.borrower, l.position, l.loanType, l.detail, thNumDate(l.startDate), thNumDate(l.endDate)]
+      .concat(ITEMS.map(x => l[x[0]] ? Number(l[x[0]]).toFixed(2) : ''),
+        [Number(l.total).toFixed(2), l.fundType, sub, l.payMethod, l.returned ? '' : thNumDate(l.status.dueDate), st,
+         l.returned ? fundOf(l) : '', l.returned ? thNumDate(retDate(l)) : '', l.returned ? Number(l.total).toFixed(2) : '0.00', l.returned ? '0.00' : Number(l.total).toFixed(2), l.returned ? l.returnedBy : ''])
+      .map(csvCell).join(','));
+  });
+  const d = todayISO().replace(/-/g, '');
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'loan-register_' + (RP.fy ? 'FY' + RP.fy : 'all') + '_' + d + '.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast('ดาวน์โหลดไฟล์ CSV แล้ว (' + rows.length + ' รายการ)');
+}
+
+/* =====================================================================
+   ผู้ดูแลระบบ
+   ===================================================================== */
+let ADM_TAB = 'users';
+function viewAdmin() {
+  mount(`<span class="eyebrow">ผู้ดูแลระบบ</span>
+    <h1 class="page-title">จัดการระบบ</h1>
+    <p class="lead">จัดการผู้ใช้งาน รายชื่อผู้ยืม เลขที่สัญญา การแจ้งเตือนผ่าน LINE และบัญชีของคุณ (การแก้ไข/ลบรายการและยกเลิกการคืนเงิน เจ้าหน้าที่ทุกคนทำได้ที่เมนู “ติดตาม/เคลียร์” และ “คืนเงินแล้ว”)</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="users">ผู้ใช้งานระบบ</button><button role="tab" data-t="opts">รายชื่อผู้ยืม</button><button role="tab" data-t="cno">เลขที่สัญญา</button><button role="tab" data-t="line">แจ้งเตือน LINE</button><button role="tab" data-t="me">บัญชีของฉัน</button></div>
+    <div id="atab"></div>`);
+  const sel = t => { ADM_TAB = t; $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); ({ users: admUsers, opts: admOpts, cno: admCno, line: admLine, me: admMe })[t](); };
+  $$('.tabs button').forEach(b => b.onclick = () => sel(b.dataset.t));
+  sel(ADM_TAB);
+}
+
+async function admUsers() {
+  const box = $('#atab'); box.innerHTML = '<div class="glass pad"><div class="sk"></div></div>';
+  let list;
+  try { list = (await api({ action: 'listUsers' })).items; } catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; return; }
+  box.innerHTML = `<div class="glass"><div class="pad" style="padding-bottom:0"><div class="toolbar"><h2 style="font-size:1.1rem">ผู้ใช้งานระบบ (${list.length})</h2><div class="meta"><button class="btn blue sm" id="addU">${ico('plus')}เพิ่มผู้ใช้</button></div></div></div>
+    <div class="tbl-wrap"><table class="rt"><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อ-สกุล</th><th>สิทธิ์</th><th>สถานะ</th><th><span class="sr-only">จัดการ</span></th></tr></thead><tbody>${
+      list.map(u => `<tr data-u="${esc(u.username)}"><td data-label="ชื่อผู้ใช้"><b>${esc(u.username)}</b></td><td data-label="ชื่อ-สกุล">${esc(u.name)}</td>
+      <td data-label="สิทธิ์"><span class="chip ${u.role}">${u.role === 'admin' ? 'ผู้ดูแลระบบ' : 'เจ้าหน้าที่'}</span></td>
+      <td data-label="สถานะ">${u.active ? '<span class="chip staff">เปิดใช้งาน</span>' : '<span class="chip off">ปิดใช้งาน</span>'}</td>
+      <td data-label="จัดการ"><div style="display:flex;gap:8px"><button class="icon-btn" data-e aria-label="แก้ไข ${esc(u.username)}">${ico('edit')}</button><button class="icon-btn danger" data-d aria-label="ลบ ${esc(u.username)}">${ico('trash')}</button></div></td></tr>`).join('')
+    }</tbody></table></div></div>`;
+  const userForm = u => `
+    <div class="form-grid" style="gap:12px">
+      <div><label class="l" for="uu">ชื่อผู้ใช้ (a-z 0-9 _ . -)</label><input id="uu" type="text" maxlength="30" autocapitalize="none" spellcheck="false" value="${esc(u ? u.username : '')}" ${u ? 'disabled' : ''}></div>
+      <div><label class="l" for="un">ชื่อ-สกุล</label><input id="un" type="text" maxlength="100" value="${esc(u ? u.name : '')}"></div>
+      <div><label class="l" for="ur">สิทธิ์การใช้งาน</label><select id="ur"><option value="staff" ${u && u.role === 'staff' ? 'selected' : ''}>เจ้าหน้าที่ (บันทึก/ติดตามเงินยืม)</option><option value="admin" ${u && u.role === 'admin' ? 'selected' : ''}>ผู้ดูแลระบบ (จัดการทั้งหมด)</option></select></div>
+      <div><label class="l" for="up">${u ? 'รหัสผ่านใหม่ (เว้นว่างถ้าไม่เปลี่ยน)' : 'รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)'}</label><input id="up" type="password" autocomplete="new-password"></div>
+      <label class="check"><input type="checkbox" id="ua" ${!u || u.active ? 'checked' : ''}> เปิดใช้งานบัญชี</label></div>`;
+  const save = form => api({ action: 'saveUser', username: $('#uu', form).value, name: $('#un', form).value, role: $('#ur', form).value, password: $('#up', form).value, active: $('#ua', form).checked });
+  $('#addU').onclick = async () => { if (await openModal({ title: 'เพิ่มผู้ใช้งาน', body: userForm(null), ok: 'บันทึก', onSubmit: save })) { toast('เพิ่มผู้ใช้แล้ว'); admUsers(); } };
+  $$('tbody tr', box).forEach(tr => {
+    const u = list.find(x => x.username === tr.dataset.u);
+    $('[data-e]', tr).onclick = async () => { if (await openModal({ title: 'แก้ไขผู้ใช้งาน', body: userForm(u), ok: 'บันทึก', onSubmit: save })) { toast('บันทึกแล้ว'); admUsers(); } };
+    $('[data-d]', tr).onclick = async () => {
+      if (await openModal({ title: 'ลบผู้ใช้งาน', danger: true, ok: 'ลบ', body: `<p style="margin:0">ต้องการลบผู้ใช้ <b>${esc(u.username)}</b> (${esc(u.name)}) ใช่หรือไม่?</p>`, onSubmit: () => api({ action: 'deleteUser', username: u.username }) })) { toast('ลบผู้ใช้แล้ว'); admUsers(); }
+    };
+  });
+}
+
+async function admOpts() {
+  const box = $('#atab'); box.innerHTML = '<div class="glass pad"><div class="sk"></div></div>';
+  try { await loadOptions(true); } catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; return; }
+  const col = (type, title, arr) => `<div class="glass pad"><h2 style="font-size:1.1rem">${title} (${arr.length})</h2>
+    <div class="tags">${arr.length ? arr.map(x => `<span class="tag">${esc(x)}<button type="button" data-rm="${type}" data-v="${esc(x)}" aria-label="ลบ ${esc(x)}">×</button></span>`).join('') : '<span class="hint">ยังไม่มีรายการ</span>'}</div>
+    <input type="search" class="tag-filter" data-filter="${type}" placeholder="ค้นหาในรายการ" aria-label="ค้นหาใน${title}" autocomplete="off">
+    <form class="addrow" data-add="${type}" style="margin-top:12px"><label class="sr-only" for="a_${type}">เพิ่ม${title}</label><input id="a_${type}" type="text" maxlength="150" placeholder="เพิ่ม${title}ใหม่"><button class="btn blue sm" type="submit">${ico('plus')}เพิ่ม</button></form></div>`;
+  box.innerHTML = `<div class="opt-cols">${col('borrower', 'รายชื่อผู้ยืม', OPTS.borrowers)}
+    <div class="glass pad"><h2 style="font-size:1.1rem">ตำแหน่ง (กำหนดตายตัว)</h2><div class="tags">${OPTS.positions.map(x => `<span class="tag" style="padding-right:12px">${esc(x)}</span>`).join('')}</div>
+    <p class="hint">เจ้าหน้าที่เลือกตำแหน่งเองในฟอร์มบันทึกเงินยืม (ไม่ผูกกับชื่อผู้ยืม)</p></div></div>`;
+  $$('[data-filter]', box).forEach(inp => inp.oninput = () => {
+    const q = inp.value.trim().toLowerCase();
+    $$('.tag', inp.closest('.glass')).forEach(t => { t.hidden = q && t.textContent.toLowerCase().indexOf(q) < 0; });
+  });
+  $$('[data-add]', box).forEach(f => f.onsubmit = async e => {
+    e.preventDefault(); const type = f.dataset.add, inp = $('input', f);
+    try { OPTS = await api({ action: 'addOption', type, value: inp.value }); toast('เพิ่มแล้ว'); admOpts(); } catch (ex) { toast(ex.message, true); }
+  });
+  $$('[data-rm]', box).forEach(b => b.onclick = async () => {
+    if (await openModal({ title: 'ลบรายการ', danger: true, ok: 'ลบ', body: `<p style="margin:0">ลบ “<b>${esc(b.dataset.v)}</b>” ออกจากรายการเลือก?<br><small style="color:var(--ink-2)">ข้อมูลเงินยืมเดิมที่บันทึกไว้แล้วจะไม่ได้รับผลกระทบ</small></p>`, onSubmit: async () => { OPTS = await api({ action: 'removeOption', type: b.dataset.rm, value: b.dataset.v }); } })) { toast('ลบแล้ว'); admOpts(); }
+  });
+}
+
+async function admCno() {
+  const box = $('#atab'); box.innerHTML = '<div class="glass pad"><div class="sk"></div></div>';
+  let d; try { d = await api({ action: 'contractNext' }); } catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; return; }
+  box.innerHTML = `<div class="glass pad" style="max-width:640px"><h2 style="font-size:1.1rem;margin-bottom:4px">เลขที่สัญญา (รันอัตโนมัติ)</h2>
+    <p class="hint" style="margin:0 0 14px">รูปแบบ <b>เลขที่/ปีงบประมาณ (พ.ศ.)</b> เช่น 31/2570 · ปีงบประมาณ 1 ต.ค. – 30 ก.ย. ตั้งชื่อด้วยปี พ.ศ. ที่สิ้นสุด · เริ่มเลข 1 ใหม่เองเมื่อขึ้นปีงบประมาณใหม่ (1 ต.ค.) · เลขที่ลบไปแล้วจะไม่ถูกนำมาใช้ซ้ำ</p>
+    <div class="rep-sum" style="grid-template-columns:repeat(3,1fr)"><div><b>${d.be}</b><span>ปีงบประมาณปัจจุบัน</span></div><div><b>${d.last}</b><span>เลขล่าสุดที่ใช้แล้ว</span></div><div><b>${esc(d.next)}</b><span>เลขที่สัญญาถัดไป</span></div></div>
+    <form id="cnf" novalidate style="margin-top:18px"><div class="alert err" id="cne" role="alert" hidden></div>
+      <label class="l" for="cnl">ตั้งเลขล่าสุดที่ใช้แล้ว ของปีงบประมาณ ${d.be}</label>
+      <input id="cnl" type="text" inputmode="numeric" maxlength="6" value="${d.last}" style="max-width:220px">
+      <div class="hint">ใช้เมื่อต้องการให้เริ่มรันจากเลขอื่น เช่น ใส่ 30 → ใบถัดไปเป็น ${d.be === 2570 ? '31/2570' : '31/' + d.be} · ตั้งต่ำกว่าเลขสูงสุดที่มีอยู่ในระบบ (${d.maxUsed}) ไม่ได้</div>
+      <button class="btn gold" type="submit" style="margin-top:14px">${ico('check')}บันทึกเลขล่าสุด</button></form></div>`;
+  $('#cnl').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); });
+  $('#cnf').onsubmit = async e => {
+    e.preventDefault(); const er = $('#cne'); er.hidden = true;
+    try { await api({ action: 'contractSet', last: $('#cnl').value }); toast('บันทึกเลขที่สัญญาล่าสุดแล้ว'); admCno(); }
+    catch (ex) { er.textContent = ex.message; er.hidden = false; }
+  };
+}
+
+function annText(st) {
+  const link = st.botId ? 'https://line.me/R/ti/p/' + encodeURIComponent(st.botId) : '(ลิงก์เพิ่มเพื่อน LINE ของโรงเรียน)';
+  return 'แจ้งครูและบุคลากร: รับแจ้งเตือนเงินยืมทางราชการผ่าน LINE\n1) เพิ่มเพื่อน LINE ของโรงเรียน ' + (st.botId || '') + '\n   ' + link + '\n2) พิมพ์รหัส: ' + st.selfPass + '\n3) พิมพ์ชื่อของท่าน (เฉพาะชื่อจริงก็ได้) แล้วพิมพ์ "ใช่" เพื่อยืนยัน\n— กลุ่มบริหารงบประมาณ โรงเรียนพิมานพิทยาสรรค์';
+}
+async function admLine(keep) {   /* keep=true: วาดใหม่จากข้อมูลที่โหลดไว้ (ใช้ตอนค้นหา/กรอง ไม่เรียกเซิร์ฟเวอร์ซ้ำ) */
+  const box = $('#atab');
+  let st = keep && admLine.st;
+  if (!st) {
+    box.innerHTML = '<div class="glass pad"><div class="sk"></div></div>';
+    try { st = admLine.st = await api({ action: 'lineStatus' }); } catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; return; }
+  }
+  const fq = (admLine.q || '').toLowerCase(), ff = admLine.f || '';
+  const linked = st.borrowers.filter(n => st.links[n]).length;
+  const rows = st.borrowers.filter(n => (!fq || n.toLowerCase().indexOf(fq) >= 0) && (!ff || (ff === 'yes') === !!st.links[n]));
+  const lr = st.lastRun;
+  box.innerHTML = `<div class="stack">
+    <section class="glass pad"><h2 style="font-size:1.1rem">การเชื่อมต่อ LINE Official Account</h2>
+      <p style="margin:6px 0 14px">${st.configured ? `<span class="chip line">เชื่อมต่อแล้ว</span> ${esc(st.botName)} ${esc(st.botId)}` : '<span class="chip off">ยังไม่ได้เชื่อมต่อ</span>'}</p>
+      <form id="lnf" novalidate style="max-width:640px">
+        <div class="alert err" id="lne" role="alert" hidden></div>
+        <div style="margin-bottom:14px"><label class="l" for="lnTok">Channel access token (long-lived)</label>
+          <input id="lnTok" type="password" autocomplete="off" spellcheck="false" placeholder="${st.configured ? '•••••••• ตั้งค่าไว้แล้ว — เว้นว่างถ้าไม่เปลี่ยน' : 'วาง token จาก LINE Developers'}">
+          <div class="hint">เก็บไว้ที่ฝั่งเซิร์ฟเวอร์ (Script Properties) ไม่ถูกส่งกลับมาแสดง และไม่อยู่ในไฟล์ index.html</div></div>
+        <div style="margin-bottom:14px"><label class="l" for="lnDays">สถานะแดง: แจ้งซ้ำทุก</label>
+          <select id="lnDays" style="max-width:220px">${[1, 2, 3, 5, 7, 14].map(d => `<option value="${d}" ${d === st.resendDays ? 'selected' : ''}>${d} วัน</option>`).join('')}</select>
+          <div class="hint">สถานะเหลืองแจ้ง 1 ครั้ง · สถานะแดงแจ้งทันทีและซ้ำตามที่ตั้ง · ไม่แจ้งรายการที่คืนเงินแล้ว</div></div>
+        <label class="check" style="margin-bottom:6px"><input type="checkbox" id="lnEv" ${st.events ? 'checked' : ''}> แจ้งผู้ยืมทันทีเมื่อเจ้าหน้าที่ <b>บันทึกเงินยืมใหม่</b> และเมื่อกด <b>คืนเงินสมบูรณ์</b></label>
+        <label class="check" style="margin-bottom:14px"><input type="checkbox" id="lnOn" ${st.enabled ? 'checked' : ''}> เปิดการส่งแจ้งเตือนเหลือง/แดงอัตโนมัติทุกเช้า</label>
+        <button class="btn gold" type="submit">${ico('check')}บันทึกการตั้งค่า</button>
+      </form>
+      <details class="steps"><summary>วิธีตั้งค่าใน LINE (ทำครั้งเดียว)</summary><ol>
+        <li>สร้าง LINE Official Account ของโรงเรียน (ฟรี) แล้วไปที่ <b>การตั้งค่า</b> → <b>Messaging API</b> (เมนูด้านข้าง) → กดปุ่ม <b>เปิดใช้งาน Messaging API</b></li>
+        <li>เข้า LINE Developers Console → เลือก channel → แท็บ Messaging API → กด Issue ที่ <b>Channel access token (long-lived)</b> แล้วนำมาวางด้านบน</li>
+        <li>ตั้ง <b>Webhook URL</b> เป็นค่าด้านล่าง และเปิด “Use webhook”</li>
+        <li>ปิด “ข้อความตอบกลับอัตโนมัติ” ของบัญชี เพื่อไม่ให้ซ้ำกับข้อความจากระบบ</li>
+        <li>ถ้าปุ่ม Verify ของ LINE แจ้งข้อผิดพลาด (พบได้กับ Apps Script) ให้ทดสอบจริงโดยเพิ่มเพื่อนด้วยบัญชีของคุณ แล้วพิมพ์รหัสผูกบัญชีด้านล่าง</li></ol></details>
+      <div style="margin-top:14px"><label class="l" for="lnUrl">Webhook URL</label>
+        <div class="copyrow"><input id="lnUrl" type="text" readonly value="${esc(st.webhookUrl || 'ยังไม่ได้ Deploy เป็น Web app')}"><button type="button" class="btn ghost sm" data-copy="#lnUrl">คัดลอก</button></div></div>
+    </section>
+
+    <section class="glass pad"><h2 style="font-size:1.1rem">ให้ครูผูกบัญชีเอง (รหัสกลาง)</h2>
+      <p style="margin:6px 0 14px">${st.selfOn ? '<span class="chip line">เปิดอยู่</span> ครูพิมพ์รหัสกลาง + ชื่อของตนเองใน LINE เพื่อผูกบัญชี' : '<span class="chip off">ปิดอยู่</span> เปิดเมื่อต้องการให้ครูผูกบัญชีเอง และปิดเมื่อผูกครบแล้ว'}</p>
+      <form id="lnSelf" novalidate style="max-width:640px">
+        <div class="alert err" id="lnSe" role="alert" hidden></div>
+        <label class="l" for="lnPass">รหัสกลางของโรงเรียน</label>
+        <div class="copyrow"><input id="lnPass" type="text" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="30" value="${esc(st.selfPass || '')}" placeholder="ตั้งเอง 6–30 ตัว (อังกฤษ/ตัวเลข) หรือกดสุ่ม">
+          <button type="button" class="btn ghost sm" id="lnGen">สุ่มรหัสใหม่</button></div>
+        <div class="hint">เปลี่ยนรหัสเมื่อใดก็ได้ · ชื่อหนึ่งผูกได้ 1 บัญชี และ 1 บัญชีผูกได้ 1 ชื่อ · ผูกผิดคน ให้ยกเลิกการผูกในตารางด้านล่าง</div>
+        <label class="check" style="margin:12px 0"><input type="checkbox" id="lnSelfOn" ${st.selfOn ? 'checked' : ''}> เปิดโหมดครูผูกบัญชีเอง</label>
+        <button class="btn gold" type="submit">${ico('check')}บันทึก</button>
+      </form>
+      ${st.selfPass ? `<div style="margin-top:16px"><label class="l" for="lnAnn">ข้อความประกาศให้ครู (คัดลอกไปวางในกลุ่มไลน์ได้เลย)</label>
+        <textarea id="lnAnn" readonly rows="6">${esc(annText(st))}</textarea>
+        <button type="button" class="btn ghost sm" data-copy="#lnAnn" style="margin-top:8px">คัดลอกข้อความ</button></div>` : ''}
+    </section>
+
+    <section class="glass pad"><h2 style="font-size:1.1rem">การส่งอัตโนมัติ</h2>
+      <p style="margin:6px 0 12px">${st.triggerOn ? `<span class="chip line">เปิดอยู่</span> ระบบเช็กและส่งทุกเช้าประมาณ ${String(st.notifyHour).padStart(2, '0')}:00 น.` : '<span class="chip off">ยังไม่ได้ตั้งเวลา</span> ต้องกดเปิดก่อน ระบบจึงจะส่งเองทุกเช้า'}</p>
+      <div class="row-acts" style="justify-content:flex-start">
+        <button class="btn ${st.triggerOn ? 'ghost' : 'blue'} sm" id="lnTrig">${st.triggerOn ? 'ปิดการส่งทุกเช้า' : 'เปิดการส่งทุกเช้า'}</button>
+        <button class="btn gold sm" id="lnRun" ${st.configured ? '' : 'disabled'}>ส่งแจ้งเตือนตอนนี้</button></div>
+      <p class="hint" style="margin-top:10px">${lr ? `ครั้งล่าสุด ${esc(lr.at)}${lr.manual ? ' (สั่งเอง)' : ''}: ส่งสำเร็จ ${lr.sent} คน · ยังไม่ผูกบัญชี ${lr.unlinked} คน · ผิดพลาด ${lr.errors}${lr.disabled ? ' · (ปิดใช้งานอยู่)' : ''}` : 'ยังไม่เคยส่ง'}</p>
+    </section>
+
+    <section class="glass"><div class="pad" style="padding-bottom:0"><div class="toolbar">
+      <div><h2 style="font-size:1.1rem">ผูกบัญชี LINE ของผู้ยืม</h2><div class="hint">ผูกแล้ว ${linked} จาก ${st.borrowers.length} คน</div></div>
+      <div class="search" style="flex:1 1 220px">${ico('search')}<label class="sr-only" for="lnQ">ค้นหา</label><input id="lnQ" type="search" placeholder="ค้นหาชื่อ" value="${esc(admLine.q || '')}" autocomplete="off"></div>
+      <select id="lnF" style="width:auto" aria-label="กรอง"><option value="">ทั้งหมด</option><option value="yes" ${ff === 'yes' ? 'selected' : ''}>ผูกแล้ว</option><option value="no" ${ff === 'no' ? 'selected' : ''}>ยังไม่ผูก</option></select>
+    </div></div>
+    <div class="tbl-wrap" style="max-height:560px; overflow:auto"><table class="rt"><thead><tr><th>ชื่อ-สกุล</th><th>สถานะ LINE</th><th><span class="sr-only">จัดการ</span></th></tr></thead><tbody>${
+      rows.length ? rows.map(n => `<tr data-n="${esc(n)}"><td data-label="ชื่อ-สกุล"><b>${esc(n)}</b></td>
+        <td data-label="สถานะ LINE">${st.links[n] ? `<span class="chip line">ผูกแล้ว</span> <span class="sub">${esc(st.links[n].slice(0, 10))}</span>` : '<span class="chip off">ยังไม่ผูก</span>'}</td>
+        <td data-label="จัดการ"><div class="row-acts"><button class="btn blue sm" data-code>${st.links[n] ? 'สร้างรหัสใหม่' : 'สร้างรหัสผูกบัญชี'}</button>${st.links[n] ? '<button class="btn ghost sm" data-test>ทดสอบส่ง</button><button class="btn ghost sm" data-unlink>ยกเลิกผูก</button>' : ''}</div></td></tr>`).join('')
+      : '<tr><td colspan="3"><div class="empty">ไม่พบรายชื่อ</div></td></tr>'}</tbody></table></div></section></div>`;
+
+  $('#lnQ').oninput = e => { admLine.q = e.target.value; clearTimeout(admLine.t); admLine.t = setTimeout(() => admLine(true), 200); };
+  $('#lnF').onchange = e => { admLine.f = e.target.value; admLine(true); };
+  const q = $('#lnQ'); if (admLine.q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  $$('[data-copy]', box).forEach(b => b.onclick = async () => { const el = $(b.dataset.copy); el.select(); try { await navigator.clipboard.writeText(el.value); toast('คัดลอกแล้ว'); } catch (e) { document.execCommand && document.execCommand('copy'); toast('คัดลอกแล้ว'); } });
+  $('#lnf').onsubmit = async e => {
+    e.preventDefault(); const er = $('#lne'); er.hidden = true;
+    const b = $('#lnf button[type=submit]'); b.disabled = true;
+    try { await api({ action: 'lineSave', lineToken: $('#lnTok').value, resendDays: $('#lnDays').value, enabled: $('#lnOn').checked, events: $('#lnEv').checked }); toast('บันทึกการตั้งค่า LINE แล้ว'); admLine(); }
+    catch (ex) { er.textContent = ex.message; er.hidden = false; b.disabled = false; }
+  };
+  $('#lnGen').onclick = async () => {
+    try { await api({ action: 'lineSelf', genPass: true, selfOn: $('#lnSelfOn').checked }); toast('สร้างรหัสกลางใหม่แล้ว'); admLine(); } catch (ex) { toast(ex.message, true); }
+  };
+  $('#lnSelf').onsubmit = async e => {
+    e.preventDefault(); const er = $('#lnSe'); er.hidden = true;
+    const b = $('#lnSelf button[type=submit]'); b.disabled = true;
+    try { await api({ action: 'lineSelf', selfPass: $('#lnPass').value, selfOn: $('#lnSelfOn').checked }); toast('บันทึกโหมดผูกบัญชีเองแล้ว'); admLine(); }
+    catch (ex) { er.textContent = ex.message; er.hidden = false; b.disabled = false; }
+  };
+  $('#lnTrig').onclick = async () => { try { await api({ action: 'lineTrigger', on: !st.triggerOn }); toast(st.triggerOn ? 'ปิดการส่งทุกเช้าแล้ว' : 'เปิดการส่งทุกเช้าแล้ว'); admLine(); } catch (ex) { toast(ex.message, true); } };
+  $('#lnRun').onclick = async () => {
+    const r = await openModal({ title: 'ส่งแจ้งเตือนตอนนี้', ok: 'ส่งเลย',
+      body: '<p style="margin:0">ระบบจะส่งข้อความหาผู้ยืมที่ผูก LINE แล้วและมีรายการสถานะเหลือง/แดงที่ถึงเกณฑ์ส่ง (ไม่ส่งซ้ำรายการที่แจ้งไปแล้ว) ข้อความที่ส่งจะนับเข้าโควต้าของบัญชี LINE</p>',
+      onSubmit: () => api({ action: 'lineRun' }) });
+    if (r && r.at) { toast(`ส่งสำเร็จ ${r.sent} คน · ยังไม่ผูกบัญชี ${r.unlinked} คน${r.errors ? ' · ผิดพลาด ' + r.errors : ''}`, !!r.errors); admLine(); }
+  };
+  $$('tbody tr[data-n]', box).forEach(tr => {
+    const n = tr.dataset.n;
+    $('[data-code]', tr).onclick = async () => {
+      let d; try { d = await api({ action: 'lineCode', borrower: n }); } catch (ex) { return toast(ex.message, true); }
+      const msg = `รหัสผูกบัญชี LINE ของ ${n}: ${d.code}\n1) เพิ่มเพื่อน LINE ของโรงเรียน${st.botId ? ' ' + st.botId : ''}\n2) พิมพ์รหัส 6 หลักนี้ส่งในแชต (ใช้ได้ถึง ${d.expiresText} น. ใช้ได้ครั้งเดียว)`;
+      await openModal({ title: 'รหัสผูกบัญชี LINE', ok: 'ปิด', cancel: false,
+        body: `<p style="margin:0 0 4px">ผู้ยืม: <b>${esc(n)}</b></p><div class="code-big" aria-label="รหัส ${esc(d.code)}">${esc(d.code)}</div>
+          <p style="margin:0">ให้ครูเพิ่มเพื่อน LINE ของโรงเรียน แล้ว<b>พิมพ์รหัสนี้ส่งในแชต</b><br>หมดอายุ <b>${esc(d.expiresText)} น.</b> (ใช้ได้ครั้งเดียว)</p>
+          <button type="button" class="btn ghost sm" id="cpMsg" style="margin-top:12px">คัดลอกข้อความส่งให้ครู</button>`,
+        onOpen: f => { $('#cpMsg', f).onclick = async () => { try { await navigator.clipboard.writeText(msg.replace(/\\n/g, '\n')); toast('คัดลอกข้อความแล้ว'); } catch (e) { toast('คัดลอกไม่ได้ กรุณาจดรหัสเอง', true); } }; } });
+    };
+    const t = $('[data-test]', tr); if (t) t.onclick = async () => { try { await api({ action: 'lineTest', borrower: n }); toast('ส่งข้อความทดสอบถึง ' + n + ' แล้ว'); } catch (ex) { toast(ex.message, true); } };
+    const u = $('[data-unlink]', tr); if (u) u.onclick = async () => {
+      if (await openModal({ title: 'ยกเลิกการผูกบัญชี', danger: true, ok: 'ยกเลิกการผูก', body: `<p style="margin:0">ยกเลิกการผูก LINE ของ <b>${esc(n)}</b>? จะไม่ได้รับการแจ้งเตือนจนกว่าจะผูกใหม่</p>`, onSubmit: () => api({ action: 'lineUnlink', borrower: n }) })) { toast('ยกเลิกการผูกแล้ว'); admLine(); }
+    };
+  });
+}
+
+function admMe() {
+  const u = session.user;
+  $('#atab').innerHTML = `<div class="glass pad" style="max-width:520px"><h2 style="font-size:1.1rem;margin-bottom:4px">เปลี่ยนรหัสผ่าน</h2>
+    <p class="hint" style="margin:0 0 14px">บัญชี: <b>${esc(u.username)}</b> (${esc(u.name)})</p>
+    <form id="pw" novalidate><div class="alert err" id="pe" role="alert" hidden></div>
+      <div style="margin-bottom:12px"><label class="l" for="p0">รหัสผ่านเดิม</label><input id="p0" type="password" autocomplete="current-password"></div>
+      <div style="margin-bottom:12px"><label class="l" for="p1">รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)</label><input id="p1" type="password" autocomplete="new-password"></div>
+      <div style="margin-bottom:16px"><label class="l" for="p2">ยืนยันรหัสผ่านใหม่</label><input id="p2" type="password" autocomplete="new-password"></div>
+      <button class="btn gold" type="submit">${ico('lock')}เปลี่ยนรหัสผ่าน</button></form></div>`;
+  $('#pw').onsubmit = async e => {
+    e.preventDefault(); const er = $('#pe'); er.hidden = true;
+    if ($('#p1').value !== $('#p2').value) { er.textContent = 'รหัสผ่านใหม่และการยืนยันไม่ตรงกัน'; er.hidden = false; return; }
+    try { await api({ action: 'changePassword', oldPassword: $('#p0').value, newPassword: $('#p1').value }); toast('เปลี่ยนรหัสผ่านเรียบร้อย'); $('#pw').reset(); }
+    catch (ex) { er.textContent = ex.message; er.hidden = false; }
+  };
+}
+
+/* เริ่มทำงาน */
+route();
+</script>
+</body>
+</html>

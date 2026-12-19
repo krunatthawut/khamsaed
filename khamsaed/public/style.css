@@ -1,0 +1,76 @@
+@import url('https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap');
+/* น้องคำแสด: ฟ้าสดใส แดง เงิน เงางามมีมิติ */
+:root{color-scheme:light dark;
+--sky:#0ea5e9;--sky-d:#0369a1;--sky-dd:#0b3a63;--red:#e0202e;--red-d:#a50f1a;--silver:#c3ccd8;
+--bg:#eaf3fb;--ink:#0b2545;--mut:#4a5d76;--line:#cfd8e3;--card:#fff;--card2:#f2f6fa;--act:#c8161d;--ok:#11743a;--warn:#c8161d;
+--gloss:inset 0 1px 0 rgba(255,255,255,.85),inset 0 -1px 0 rgba(11,37,69,.06);
+--lift:0 1px 2px rgba(7,40,80,.08),0 12px 32px -14px rgba(3,105,161,.35);
+--r:16px}
+@media(prefers-color-scheme:dark){:root{--bg:#051426;--ink:#eaf3fc;--mut:#a7b8cc;--line:#25415f;--card:#0e2440;--card2:#0a1d36;--act:#ff5b63;--ok:#6be39b;--warn:#ff7a80;
+--gloss:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.25);--lift:0 1px 2px rgba(0,0,0,.4),0 16px 36px -16px rgba(0,0,0,.7)}}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);font:16px/1.6 "IBM Plex Sans Thai","Noto Sans Thai",system-ui,sans-serif;overflow-x:clip;min-height:100vh;
+background:radial-gradient(1200px 520px at 85% -10%,rgba(56,189,248,.28),transparent 60%),radial-gradient(900px 480px at -10% 10%,rgba(224,32,46,.08),transparent 60%),var(--bg) fixed}
+h1,h2,h3{font-family:Prompt,"IBM Plex Sans Thai",sans-serif;font-weight:600;line-height:1.2;margin:0;letter-spacing:-.005em}h1{font-size:clamp(28px,4vw,36px)}h2{font-size:clamp(21px,2.6vw,25px)}h3{font-size:18px}p{margin:0}
+a{color:var(--sky-d)}@media(prefers-color-scheme:dark){a{color:#7dd3fc}}
+.w{max-width:1120px;margin:auto;padding-inline:max(16px,3vw)}
+:focus-visible{outline:3px solid #38bdf8;outline-offset:2px;border-radius:8px}
+
+/* ปุ่มเงิน (ค่าเริ่มต้น) */
+button,.btn{font:inherit;font-weight:500;color:var(--ink);min-height:44px;padding:9px 16px;border-radius:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;position:relative;overflow:hidden;
+border:1px solid #b6c2d0;background:linear-gradient(180deg,#fff 0%,#f1f5f9 48%,#e1e8f0 52%,#eef3f8 100%);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(11,37,69,.12),0 4px 10px -6px rgba(11,37,69,.3);transition:transform .15s,box-shadow .2s,filter .2s}
+@media(prefers-color-scheme:dark){button,.btn{color:#eaf3fc;border-color:#3a5c84;background:linear-gradient(180deg,#2c4a70 0%,#1d3657 48%,#162c49 52%,#1e3a5d 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 12px -6px rgba(0,0,0,.6)}}
+button:hover,.btn:hover{filter:brightness(1.04);transform:translateY(-1px)}button:active,.btn:active{transform:translateY(1px);filter:brightness(.97)}
+button:disabled{opacity:.55;cursor:default;transform:none}
+/* ปุ่มหลัก: แดงเงา */
+.go{color:#fff!important;border-color:#8f0d17!important;text-shadow:0 1px 1px rgba(0,0,0,.3);font-weight:600;
+background:linear-gradient(180deg,#ff6b70 0%,#e8303c 46%,#c8161d 54%,#d81e2a 100%)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 6px rgba(120,0,10,.25),0 8px 18px -8px rgba(224,32,46,.7)!important}
+.go::after,.shine::after{content:"";position:absolute;inset:-40% auto -40% -60%;width:40%;transform:skewX(-20deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transition:left .6s}
+.go:hover::after,.shine:hover::after{left:130%}
+
+input,select,textarea{font:inherit;font-size:16px;color:inherit;width:100%;min-height:44px;padding:9px 13px;border-radius:12px;border:1px solid var(--line);background:var(--card);box-shadow:inset 0 2px 4px rgba(11,37,69,.07);transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#38bdf8;box-shadow:inset 0 2px 4px rgba(11,37,69,.07),0 0 0 4px rgba(56,189,248,.25)}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;padding:0;vertical-align:-4px;accent-color:var(--red);box-shadow:none}
+label{display:block;font-weight:500}label>input,label>select,label>textarea{margin-top:6px;font-weight:400}
+small,.mut{font-size:14px;color:var(--mut)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{justify-content:space-between}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}.st{display:grid;gap:14px}
+.wrap{overflow-wrap:anywhere}.ok{color:var(--ok);font-weight:600}.no{color:var(--warn);font-weight:600}
+
+/* การ์ดเงินเงา */
+.box{position:relative;display:grid;gap:12px;margin-block:16px;padding:20px;border-radius:var(--r);background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);box-shadow:var(--gloss),var(--lift)}
+.box::before{content:"";position:absolute;inset:0 0 auto;height:1px;border-radius:var(--r) var(--r) 0 0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent);pointer-events:none}
+
+/* แถบบน: ฟ้าเงา */
+.top{position:sticky;top:0;z-index:5;color:#fff;background:linear-gradient(180deg,#5ccbff 0%,#16a8ee 46%,#0791d6 54%,#0369a1 100%);border-bottom:1px solid rgba(255,255,255,.45);box-shadow:0 8px 24px -12px rgba(3,105,161,.8)}
+.top::before{content:"";position:absolute;inset:0 0 50%;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.05));pointer-events:none}
+.top .w{position:relative;display:flex;align-items:center;gap:10px;padding-block:8px;flex-wrap:wrap}
+.top img{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#dfe6ee 60%,#aeb9c7);border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.top b{font:600 20px Prompt,sans-serif;margin-right:auto;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.top button,.top select{width:auto;max-width:200px;min-height:40px;color:#0b2545;border-color:rgba(255,255,255,.7);background:linear-gradient(180deg,#fff,#e9eef4 50%,#dbe3ec 52%,#f2f6fa);box-shadow:inset 0 1px 0 #fff,0 2px 6px rgba(0,0,0,.2)}
+
+/* แท็บแบบแคปซูลเงิน */
+.tabs{display:flex;gap:4px;overflow-x:auto;margin:18px 0 6px;padding:5px;border-radius:999px;background:linear-gradient(180deg,#e3e9f0,#f6f8fb);border:1px solid var(--line);box-shadow:inset 0 2px 5px rgba(11,37,69,.12);scrollbar-width:none}
+@media(prefers-color-scheme:dark){.tabs{background:linear-gradient(180deg,#0a1a30,#11284a)}}
+.tabs button,.seg button{flex:none;border-radius:999px;border-color:transparent;background:none;box-shadow:none;min-height:40px;padding:6px 16px}
+.tabs [aria-current=true],.seg [aria-pressed=true]{color:#fff;border-color:#8f0d17;text-shadow:0 1px 1px rgba(0,0,0,.3);background:linear-gradient(180deg,#ff6b70,#e8303c 46%,#c8161d 54%,#d81e2a);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 4px 10px -4px rgba(224,32,46,.7)}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:999px;background:var(--card2);border:1px solid var(--line);box-shadow:inset 0 2px 4px rgba(11,37,69,.1)}.seg button{padding:6px 12px;min-height:38px}
+
+/* แถบความคืบหน้าฟ้าเงา */
+.bar{height:12px;border-radius:99px;background:var(--card2);border:1px solid var(--line);box-shadow:inset 0 2px 3px rgba(11,37,69,.15);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(180deg,#7dd3fc,#0ea5e9 50%,#0284c7 52%,#38bdf8);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);transition:width .4s}
+
+.li{padding:14px 4px;border-bottom:1px solid var(--line)}.li b{overflow-wrap:anywhere}
+pre{margin:0;padding:14px 16px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;border-radius:12px;background:var(--card);border:1px solid var(--line);box-shadow:inset 0 2px 4px rgba(11,37,69,.06)}
+.scroll{overflow-x:auto;border-radius:var(--r);border:1px solid var(--line);background:var(--card);box-shadow:var(--lift)}
+table{border-collapse:collapse;width:100%}td,th{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-weight:600;background:linear-gradient(180deg,#f8fafc,#e6ecf2);color:#0b2545}@media(prefers-color-scheme:dark){th{background:linear-gradient(180deg,#1c3556,#13284a);color:#eaf3fc}}
+.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs img{height:130px;max-width:100%;border-radius:12px;border:1px solid var(--line);box-shadow:var(--lift);display:block}
+fieldset{margin:0;min-width:0}legend{padding:0 4px}
+
+#toast{position:fixed;inset:auto 16px 16px;margin:auto;max-width:460px;z-index:9;color:#fff;padding:14px 18px;border-radius:14px;background:linear-gradient(180deg,rgba(14,47,84,.94),rgba(7,26,50,.96));border:1px solid rgba(125,211,252,.5);box-shadow:0 16px 40px -12px rgba(0,0,0,.6);backdrop-filter:blur(10px)}
+dialog{border:1px solid var(--line);border-radius:20px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:22px;color:var(--ink);background:linear-gradient(180deg,var(--card),var(--card2));box-shadow:var(--gloss),0 30px 80px -20px rgba(3,40,80,.55)}
+dialog::backdrop{background:rgba(4,22,44,.55);backdrop-filter:blur(4px)}
+#qr svg{width:100%;height:auto;display:block;background:#fff;border-radius:14px;border:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
