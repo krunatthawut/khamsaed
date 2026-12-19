@@ -24,7 +24,10 @@ const HELP = `เมนูน้องคำแสด พิมพ์ในก�
 • สรุป = ภาพรวมของห้อง
 • งาน 12 = รายละเอียดงานหมายเลข 12
 • เช็ก 12 = งานค้างของเลขที่ 12 (พิมพ์รหัสประจำตัวหรือชื่อก็ได้)
-• ส่ง = ลิงก์ส่งงาน`;
+• ตารางส่ง = งานที่ต้องส่งใน 7 วัน
+• ทวง = ทวงทุกงานที่ยังมีคนค้าง (ทวง 12 = ทวงงานเดียว)
+• ส่ง = ลิงก์ส่งงาน
+แชตส่วนตัว: ผูก ตามด้วยรหัส แล้วพิมพ์ งานของฉัน`;
 
 class Err extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const bad = (m, c = 400) => { throw new Err(c, m); };
@@ -60,7 +63,7 @@ export function createApp(env = process.env) {
   CREATE TABLE IF NOT EXISTS pending(mid TEXT PRIMARY KEY, uid TEXT, name TEXT, at INT);
   CREATE INDEX IF NOT EXISTS o1 ON outbox(state,push_at); CREATE INDEX IF NOT EXISTS s1 ON students(uid);
   UPDATE outbox SET state='wait' WHERE state='busy';`);
-  for (const m of ['ALTER TABLE students ADD COLUMN code TEXT', 'ALTER TABLE rooms ADD COLUMN key TEXT', "ALTER TABLE subs ADD COLUMN links TEXT DEFAULT ''", 'ALTER TABLE assignments ADD COLUMN topic_id INT', 'ALTER TABLE assignments ADD COLUMN assign_all INT DEFAULT 1', 'ALTER TABLE teachers ADD COLUMN suspended INT DEFAULT 0', 'ALTER TABLE teachers ADD COLUMN last_seen TEXT']) try { db.exec(m); } catch {}
+  for (const m of ['ALTER TABLE students ADD COLUMN code TEXT', 'ALTER TABLE rooms ADD COLUMN key TEXT', "ALTER TABLE subs ADD COLUMN links TEXT DEFAULT ''", 'ALTER TABLE assignments ADD COLUMN topic_id INT', 'ALTER TABLE assignments ADD COLUMN assign_all INT DEFAULT 1', 'ALTER TABLE teachers ADD COLUMN suspended INT DEFAULT 0', 'ALTER TABLE teachers ADD COLUMN last_seen TEXT', 'ALTER TABLE rooms ADD COLUMN notify_sent INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN notify_done INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN digest_at TEXT']) try { db.exec(m); } catch {}
   db.exec(`CREATE TABLE IF NOT EXISTS topics(id INTEGER PRIMARY KEY, room_id INT NOT NULL REFERENCES rooms ON DELETE CASCADE, name TEXT, UNIQUE(room_id,name));
   CREATE TABLE IF NOT EXISTS assignees(assignment_id INT NOT NULL REFERENCES assignments ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, PRIMARY KEY(assignment_id,student_id));
   CREATE TABLE IF NOT EXISTS materials(id INTEGER PRIMARY KEY, teacher_id INT REFERENCES teachers ON DELETE CASCADE, assignment_id INT REFERENCES assignments ON DELETE CASCADE, kind TEXT, url TEXT, name TEXT, disk TEXT, mime TEXT, size INT DEFAULT 0, at INT);
@@ -111,7 +114,7 @@ export function createApp(env = process.env) {
   const bubble = ({ img, tagText, tagColor, title, lines = [], chips = [], pct, foot = [], size = 'mega' }) => ({ type: 'bubble', size,
     hero: { type: 'image', url: `${cfg.base}/line/${img}.jpg`, size: 'full', aspectRatio: '2:1', aspectMode: 'cover' },
     body: { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '18px', contents: [{ type: 'box', layout: 'horizontal', contents: [tag(tagText, tagColor), { type: 'filler' }] }, Tx(title, { size: size === 'kilo' ? 'md' : 'lg', weight: 'bold', color: '#0B2545' }), ...lines, ...(chips.length ? [{ type: 'box', layout: 'horizontal', spacing: 'sm', contents: chips }] : []), ...(pct == null ? [] : [bar(pct)])] },
-    footer: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: foot } });
+    ...(foot.length && { footer: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '14px', contents: foot } }) });
   const FB = new WeakMap(), fbk = (m, t) => (FB.set(m, t), m), plain = ms => ms.map(m => FB.has(m) ? { ...msg(FB.get(m)), ...(m.quickReply && { quickReply: m.quickReply }) } : m);
   const flex = (altText, contents, fb) => { const m = { type: 'flex', altText: altText.replace(/\s+/g, ' ').slice(0, 390), contents }; FB.set(m, fb || altText); return m; };
   const prog = a => { const n = targets(a), m = missing(a).length; return { n, m, pct: n ? (n - m) / n * 100 : 0 }; };
@@ -137,8 +140,8 @@ export function createApp(env = process.env) {
   const grid = (...rows) => rows.map(r => ({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: r.map(([l, t, p]) => ({ ...btn(l, t, p), flex: 1 })) }));
   const cardHelp = room => fbk(flex('เมนูน้องคำแสด', bubble({ img: 'list', tagText: 'เมนู', tagColor: '#0EA5E9', title: room ? `เมนูห้อง ${room.name}` : 'สวัสดี เราน้องคำแสดนะ',
     lines: room ? [Tx('แตะปุ่มด้านล่าง หรือพิมพ์คำสั่งเองก็ได้', { size: 'sm', color: '#4A5D76' }), { type: 'box', layout: 'vertical', backgroundColor: '#FFF4E0', cornerRadius: '12px', paddingAll: '10px', contents: [Tx('เช็กงานค้างของตัวเอง', { size: 'sm', weight: 'bold', color: '#9A5300' }), Tx('พิมพ์ เช็ก ตามด้วยเลขที่ รหัสประจำตัว หรือชื่อ เช่น เช็ก 12', { size: 'xs', color: '#9A5300' })] }]
-      : [Tx('เชิญเราเข้ากลุ่ม LINE ของห้อง แล้วคุณครูพิมพ์ ผูกห้อง ตามด้วยรหัสจากหน้าเว็บ จากนั้นทุกคนในกลุ่มถามเราได้เลย', { size: 'sm', color: '#4A5D76' })],
-    foot: room ? grid([['งานวันนี้', 'งานวันนี้', 1], ['งานทั้งหมด', 'งาน']], [['ใกล้ส่ง', 'ใกล้ส่ง'], ['เลยกำหนด', 'เลยกำหนด']], [['งานค้าง', 'งานค้าง'], ['สรุปห้อง', 'สรุป']], [['เช็กงานของฉัน', 'เช็ก'], ['ขอลิงก์ส่งงาน', 'ส่ง']]) : [btn('เปิดเว็บน้องคำแสด', cfg.base, 1)] })), HELP);
+      : [Tx('เชิญเราเข้ากลุ่ม LINE ของห้อง แล้วคุณครูพิมพ์ ผูกห้อง ตามด้วยรหัสจากหน้าเว็บ', { size: 'sm', color: '#4A5D76' }), Tx('นักเรียน: พิมพ์ ผูก ตามด้วยรหัสประจำตัว แล้วพิมพ์ งานของฉัน เพื่อดูสถานะงานแบบส่วนตัว', { size: 'sm', color: '#0369A1', weight: 'bold' })],
+    foot: room ? grid([['งานวันนี้', 'งานวันนี้', 1], ['งานทั้งหมด', 'งาน']], [['ใกล้ส่ง', 'ใกล้ส่ง'], ['ตารางส่ง 7 วัน', 'ตารางส่ง']], [['งานค้าง', 'งานค้าง'], ['เลยกำหนด', 'เลยกำหนด']], [['ทวงทั้งหมด', 'ทวง', 1], ['สรุปห้อง', 'สรุป']], [['เช็กงานของฉัน', 'เช็ก'], ['ขอลิงก์ส่งงาน', 'ส่ง']]) : [btn('เปิดเว็บน้องคำแสด', cfg.base, 1)] })), HELP);
   const cardEmpty = (room, title = 'ตอนนี้ยังไม่มีงาน', text = 'ครูสั่งงานเมื่อไร น้องคำแสดจะประกาศในกลุ่มให้ทันที') => fbk(flex(title, bubble({ img: 'done', tagText: 'ว่างจ้า', tagColor: '#11743A', title, lines: [Tx(text, { size: 'sm', color: '#4A5D76' })], foot: grid([['งานทั้งหมด', 'งาน'], ['เมนู', 'เมนู']]) })), `${title}\n${text}`);
   const cardNotFound = (room, n) => fbk(flex(`ไม่พบงานหมายเลข ${n}`, bubble({ img: 'list', tagText: 'ไม่พบงาน', tagColor: '#5D7290', title: `ไม่พบงานหมายเลข ${n}`, lines: [Tx('ลองดูหมายเลขงานจากรายการทั้งหมดอีกครั้งนะ', { size: 'sm', color: '#4A5D76' })], foot: [btn('ดูงานทั้งหมด', 'งาน', 1)] })), `ไม่พบงานหมายเลข ${n} ในห้องนี้ พิมพ์ งาน เพื่อดูรายการ`);
   const cardHello = () => fbk(flex('สวัสดี น้องคำแสดมาช่วยตามงานแล้ว', bubble({ img: 'new', tagText: 'สวัสดี', tagColor: '#E0202E', title: 'น้องคำแสดมาช่วยตามงานแล้ว!', lines: [Tx('คุณครูพิมพ์ ผูกห้อง ตามด้วยรหัส 6 ตัวจากหน้าตั้งค่าของห้องในเว็บ เช่น ผูกห้อง ABC234', { size: 'sm', color: '#4A5D76' })], foot: [btn('เปิดเว็บน้องคำแสด', cfg.base + '/app', 1)] })), 'สวัสดี น้องคำแสดมาช่วยตามงานแล้ว\nคุณครูกรุณาพิมพ์ ผูกห้อง ตามด้วยรหัสจากหน้าเว็บ เช่น ผูกห้อง ABC234');
@@ -159,7 +162,16 @@ export function createApp(env = process.env) {
     if (kind !== 'name' && /^\d+$/.test(q)) { const byNo = S.find(s => s.no === Number(q)), byCode = S.find(s => (s.code || '').toLowerCase() === q.toLowerCase()); return kind === 'code' ? [byCode].filter(Boolean) : kind === 'no' ? [byNo].filter(Boolean) : [q.length <= 3 ? byNo || byCode : byCode || byNo].filter(Boolean); }
     const c = S.find(s => s.code && s.code.toLowerCase() === q.toLowerCase()); if (c) return [c];
     const k = q.replace(/\s/g, ''); return k.length < 2 ? [] : S.filter(s => s.name.replace(/\s/g, '').includes(k)); };
-  const QR = [['เมนู', 'เมนู'], ['งานวันนี้', 'งานวันนี้'], ['งานค้าง', 'งานค้าง'], ['ใกล้ส่ง', 'ใกล้ส่ง'], ['เช็กงานของฉัน', 'เช็ก'], ['ส่งงาน', 'ส่ง']].map(([l, t]) => ({ type: 'action', action: { type: 'message', label: l, text: t } }));
+  const cardSent = (room, groups, fb) => fbk(flex(fb, bubble({ img: 'new', tagText: 'อัปเดตการส่งงาน', tagColor: '#11743A', title: 'มีเพื่อนส่งงานแล้ว!', lines: groups.slice(0, 6).map(v => ({ type: 'box', layout: 'vertical', backgroundColor: '#E3F8EC', cornerRadius: '10px', paddingAll: '10px', contents: [Tx(`#${v.a.id} ${v.a.title}`, { size: 'sm', weight: 'bold' }), Tx(`เลขที่ ${v.no.join(', ')} ส่งแล้ว`, { size: 'xs', color: '#0D6D37' }), Tx(`ยังเหลือ ${missing(v.a).length} คน`, { size: 'xxs', color: '#5D7290' })] })), foot: grid([['ส่งงานบ้าง', roomUrl(room), 1], ['ใครยังไม่ส่ง', 'งานค้าง']]) })), fb);
+  const cardDone = (room, a) => fbk(flex(`ส่งครบทุกคนแล้ว: ${a.title}`, bubble({ img: 'done', tagText: 'ส่งครบแล้ว', tagColor: '#11743A', title: `${a.title}`, lines: [Tx(`ห้อง ${room.name} ส่งครบทุกคนแล้ว เก่งมาก! น้องคำแสดภูมิใจในทุกคนเลย`, { size: 'md', weight: 'bold', color: '#11743A' })], pct: 100, foot: grid([['ดูงานอื่น', 'งาน', 1], ['เมนู', 'เมนู']]) })), `ห้อง ${room.name} ส่ง ${a.title} ครบทุกคนแล้ว เก่งมาก!`);
+  const DAY = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+  const cardWeek = (room, l) => { const g = new Map(); for (const a of l) { const d = a.due.slice(0, 10); if (!g.has(d)) g.set(d, []); g.get(d).push(a); }
+    const lab = d => d === today() ? 'วันนี้' : d === addDay(today(), 1) ? 'พรุ่งนี้' : `${DAY[new Date(d + 'T00:00:00Z').getUTCDay()]} ${Number(d.slice(8))}`;
+    return fbk(flex(`ตารางส่งงาน 7 วัน ห้อง ${room.name}`, bubble({ img: 'list', tagText: 'ตารางส่ง 7 วัน', tagColor: '#0EA5E9', title: `ตารางส่งงาน ห้อง ${room.name}`, lines: l.length ? [...g].slice(0, 7).map(([d, as]) => ({ type: 'box', layout: 'horizontal', spacing: 'md', backgroundColor: d === today() ? '#FFE8EA' : '#F4F8FC', cornerRadius: '10px', paddingAll: '10px', contents: [Tx(lab(d), { size: 'sm', weight: 'bold', color: d === today() ? '#C8161D' : '#0369A1', flex: 2 }), { type: 'box', layout: 'vertical', flex: 5, contents: as.map(a => Tx(`#${a.id} ${a.title} · ${a.due.slice(11, 16)} น.`, { size: 'xs' })) }] })) : [Tx('7 วันข้างหน้ายังไม่มีงานต้องส่ง', { size: 'sm', color: '#4A5D76' })], foot: grid([['งานทั้งหมด', 'งาน', 1], ['งานค้าง', 'งานค้าง']]) })),
+      'ตารางส่งงาน 7 วัน\n' + ([...g].map(([d, as]) => `${lab(d)}: ` + as.map(a => `#${a.id} ${a.title}`).join(', ')).join('\n') || 'ยังไม่มีงานต้องส่ง')); };
+  const remindAll = room => all('SELECT * FROM assignments WHERE room_id=? ORDER BY due', room.id).filter(a => missing(a).length && (a.late_ok || now() <= a.due)).slice(0, 10);
+  const cardRemindAll = (room, l) => l.length === 1 ? cardRemind(room, l[0], missing(l[0]), remindText(room, l[0])) : fbk(flex(`ทวงงาน ${l.length} งาน ห้อง ${room.name}`, { type: 'carousel', contents: l.map(a => cardRemind(room, a).contents) }), l.map(a => remindText(room, a)).join('\n\n').slice(0, 4800));
+  const QR = [['เมนู', 'เมนู'], ['งานวันนี้', 'งานวันนี้'], ['งานค้าง', 'งานค้าง'], ['ใกล้ส่ง', 'ใกล้ส่ง'], ['ตารางส่ง', 'ตารางส่ง'], ['ทวงทั้งหมด', 'ทวง'], ['เช็กงานของฉัน', 'เช็ก'], ['ส่งงาน', 'ส่ง']].map(([l, t]) => ({ type: 'action', action: { type: 'message', label: l, text: t } }));
 
   const queue = (room, a, kind, at) => {
     const dm = kind === 'remind' && room.mode === 'dm' ? 1 : 0;
@@ -178,9 +190,12 @@ export function createApp(env = process.env) {
     const room = one('SELECT * FROM rooms WHERE id=?', o.room_id), a = one('SELECT * FROM assignments WHERE id=?', o.assignment_id);
     if (!active(one('SELECT * FROM teachers WHERE id=?', room.teacher_id)) || o.at < now(-3 * 864e5)) return null;
     if (o.kind === 'new') return { room, a, text: newText(a, room), card: cardNew(room, a, newText(a, room)) };
+    if (o.kind === 'sent') { const l = all(`SELECT a.id,a.title,s.no FROM subs b JOIN students s ON s.id=b.student_id JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status<>'redo' AND b.at>? ORDER BY a.id,s.no`, room.id, room.digest_at || o.at.slice(0, 10)); if (!l.length || !room.notify_sent) return null; const g = new Map(); for (const x of l) { if (!g.has(x.id)) g.set(x.id, { a: one('SELECT * FROM assignments WHERE id=?', x.id), no: [] }); g.get(x.id).no.push(x.no); } const text = 'อัปเดตการส่งงาน\n' + [...g.values()].map(v => `#${v.a.id} ${v.a.title}: เลขที่ ${v.no.join(', ')} ส่งแล้ว`).join('\n'); return { room, a, text, card: cardSent(room, [...g.values()], text) }; }
+    if (o.kind === 'done') return room.notify_done && !missing(a).length && targets(a) ? { room, a, text: `ห้อง ${room.name} ส่ง ${a.title} ครบทุกคนแล้ว เก่งมาก!`, card: cardDone(room, a) } : null;
     const m = missing(a); return m.length ? { room, a, m, text: remindText(room, a, m), card: cardRemind(room, a, m, remindText(room, a, m)) } : null;
   };
   const sent = (o, via) => {
+    if (o.kind === 'sent') run('UPDATE rooms SET digest_at=? WHERE id=?', now(), o.room_id);
     run(`UPDATE outbox SET state='sent',via=?,sent_at=?,err=NULL WHERE id=?`, via, now(), o.id);
     if (o.kind === 'remind') run(`UPDATE outbox SET state='skip' WHERE assignment_id=? AND kind='remind' AND state='wait' AND at<=?`, o.assignment_id, now());
   };
@@ -231,8 +246,11 @@ export function createApp(env = process.env) {
     if (!active(one('SELECT t.* FROM teachers t JOIN rooms r ON r.teacher_id=t.id WHERE r.id=?', a.room_id))) bad('ห้องนี้ปิดใช้งานชั่วคราว แจ้งครูได้เลย');
     return b;
   };
+  const notify = a => { const room = one('SELECT * FROM rooms WHERE id=?', a.room_id); if (!room?.group_id) return;
+    if (room.notify_sent && !one(`SELECT 1 FROM outbox WHERE room_id=? AND kind='sent' AND state IN('wait','busy')`, room.id)) run(`INSERT INTO outbox(room_id,assignment_id,kind,at,push_at,rkey) VALUES(?,?,'sent',?,NULL,?)`, room.id, a.id, now(), crypto.randomUUID());
+    if (room.notify_done && !missing(a).length && !one(`SELECT 1 FROM outbox WHERE assignment_id=? AND kind='done'`, a.id)) queue(room, a, 'done', now()); };
   const touch = (st, a, text) => {
-    const b = openSub(st, a);
+    const b = openSub(st, a); if (!b || b.status === 'redo') queueMicrotask(() => { try { notify(a); } catch (e) { console.error(e.message); } });
     if (!b) return Number(run('INSERT INTO subs(assignment_id,student_id,text,at) VALUES(?,?,?,?)', a.id, st.id, text || '', now()).lastInsertRowid);
     run(`UPDATE subs SET status='sent',at=?,text=? WHERE id=?`, now(), text ? (b.text ? b.text + '\n' + text : text).slice(0, 10000) : b.text, b.id); return b.id;
   };
@@ -297,13 +315,19 @@ export function createApp(env = process.env) {
       } else if (room && /^(งานค้าง|คนค้าง|ใครค้าง|ใครไม่ส่ง|ใครยังไม่ส่ง)$/.test(t)) {
         const l = all('SELECT * FROM assignments WHERE room_id=? ORDER BY due DESC LIMIT 10', room.id).map(a => [a, missing(a)]).filter(y => y[1].length);
         out.push(fbk(cardMissing(room, l), l.length ? 'สรุปคนที่ยังไม่ส่ง\n' + l.map(([a, y]) => `#${a.id} ${a.title}: ${whoText(room, y)}`).join('\n') + `\n\nส่งงานที่\n${roomUrl(room)}` : 'ไม่มีงานค้าง เก่งมากทุกคน!'));
-      } else if (room && /^(สรุป|ภาพรวม|สรุปห้อง)$/.test(t)) out.push(cardSummary(room));
+      } else if (room && /^(ทวง|ทวงงาน|ทวงทั้งหมด|ทวงเลย)$/.test(t)) { const l = remindAll(room); out.push(l.length ? cardRemindAll(room, l) : cardEmpty(room, 'ไม่มีงานให้ทวงเลย', 'ทุกคนส่งงานที่ยังเปิดรับครบแล้ว เก่งมาก!')); }
+      else if (room && (x = t.match(/^(?:ทวง|ทวงงาน|ทวงเลย) ?#?(\d{1,9})$/))) { const a = one('SELECT * FROM assignments WHERE id=? AND room_id=?', Number(x[1]), room.id); out.push(!a ? cardNotFound(room, x[1]) : missing(a).length ? cardRemind(room, a, missing(a), remindText(room, a)) : cardDone(room, a)); }
+      else if (room && /^(ตารางส่ง|ตาราง|ตารางงาน|สัปดาห์นี้)$/.test(t)) out.push(cardWeek(room, all('SELECT * FROM assignments WHERE room_id=? AND due>=? AND due<? ORDER BY due', room.id, now(), addDay(today(), 7) + 'T00:00:00')));
+      else if (room && (x = t.match(/^ผูกฉัน ?(\S{1,30})$/))) { const st = findSt(room, x[1], 'code')[0]; if (!st) out.push(msg(`ไม่พบรหัส ${x[1]} ในห้องนี้`)); else if (!src.userId) out.push(msg('ผูกบัญชีไม่ได้ ลองใหม่อีกครั้ง')); else { run('UPDATE students SET uid=NULL WHERE room_id=? AND uid=?', room.id, src.userId); run('UPDATE students SET uid=? WHERE id=?', src.userId, st.id); out.push(msg(`ผูก LINE กับเลขที่ ${st.no} ${st.name} แล้ว\nแชตส่วนตัวกับน้องคำแสดแล้วพิมพ์ งานของฉัน เพื่อดูสถานะงานได้ทุกเมื่อ`)); } }
+      else if (room && /^(สรุป|ภาพรวม|สรุปห้อง)$/.test(t)) out.push(cardSummary(room));
       else if (room && /^(ส่ง|ส่งงาน|ลิง[กค]์|ลิง[กค]์ส่งงาน)$/.test(t)) out.push(cardLink(room));
       else if (room && /^(เช็[กค]|เช็[กค]งานของฉัน|งานของฉัน|ของฉัน|ตรวจสอบ)$/.test(t)) out.push(cardAsk());
       else if (room && ((x = t.match(/^(?:เช็[กค]|ค้น|หา|ตรวจสอบ|งานของ) ?(.{1,60})$/)) || (x = t.match(/^(เลขที่|รหัส|ชื่อ) ?(.{1,60})$/)) && (x = [x[0], x[2], { 'เลขที่': 'no', 'รหัส': 'code', 'ชื่อ': 'name' }[x[1]]]))) {
         const l = findSt(room, x[1], x[2]);
         out.push(l.length === 1 ? cardStudent(room, l[0]) : l.length ? cardPick(x[1], l) : fbk(flex('ไม่พบนักเรียน', bubble({ img: 'list', tagText: 'ไม่พบ', tagColor: '#5D7290', title: `ไม่พบ "${x[1]}" ในห้องนี้`, lines: [Tx('ลองพิมพ์ เช็ก ตามด้วยเลขที่ รหัสประจำตัว หรือชื่อเล่นที่ครูบันทึกไว้', { size: 'sm', color: '#4A5D76' })], foot: grid([['เมนู', 'เมนู']]) })), `ไม่พบ ${x[1]} ในห้องนี้`));
       } else if (room && /^\d{1,12}$/.test(t)) { const l = findSt(room, t); if (l.length === 1) out.push(cardStudent(room, l[0])); }
+      else if (dm && (x = t.match(/^ผูก(?:ฉัน)? ?(\S{1,30})$/))) { const l = all('SELECT * FROM students WHERE lower(code)=lower(?)', x[1]); if (l.length !== 1) out.push(msg(l.length ? 'รหัสนี้มีหลายห้อง ให้พิมพ์ ผูกฉัน ตามด้วยรหัส ในกลุ่ม LINE ของห้องแทนนะ' : `ไม่พบรหัส ${x[1]} ลองพิมพ์ใหม่อีกครั้ง`)); else { run('UPDATE students SET uid=NULL WHERE room_id=? AND uid=?', l[0].room_id, src.userId); run('UPDATE students SET uid=? WHERE id=?', src.userId, l[0].id); out.push(msg(`ผูก LINE กับเลขที่ ${l[0].no} ${l[0].name} แล้ว พิมพ์ งานของฉัน เพื่อดูสถานะงาน`)); } }
+      else if (dm && /^(งาน|งานของฉัน|สถานะ|สถานะงาน|คะแนน|เช็[กค])$/.test(t)) { const l = all('SELECT * FROM students WHERE uid=?', src.userId); if (!l.length) out.push(fbk(flex('ผูก LINE กับรหัสนักเรียนก่อนนะ', bubble({ img: 'list', tagText: 'ผูกบัญชี', tagColor: '#0EA5E9', title: 'ผูก LINE กับรหัสนักเรียนก่อนนะ', lines: [Tx('พิมพ์ ผูก ตามด้วยรหัสประจำตัว เช่น ผูก 20251 แล้วพิมพ์ งานของฉัน เพื่อดูสถานะงานได้ทุกเมื่อ แบบส่วนตัว', { size: 'sm', color: '#4A5D76' })], foot: [] })), 'พิมพ์ ผูก ตามด้วยรหัสประจำตัว เช่น ผูก 20251')); else for (const st of l.slice(0, 4)) out.push(cardStudent(one('SELECT * FROM rooms WHERE id=?', st.room_id), st)); }
       else if (dm) out.push(cardHelp(null));
     }
     const due = room && ev.replyToken ? takeDue(room) : [];
@@ -390,7 +414,7 @@ export function createApp(env = process.env) {
     const r = myRoom(t, p[0]), n = { ...r };
     if ('name' in b) n.name = str(b.name, 60, 'ชื่อห้อง'); if (['free', 'auto', 'push'].includes(b.mode)) n.mode = b.mode; if (['no', 'name', 'n'].includes(b.who)) n.who = b.who; if ([0, 1, 2].includes(Number(b.tone))) n.tone = Number(b.tone);
     if (/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time || '')) n.time = b.time; if (Array.isArray(b.days)) n.days = [...new Set(b.days.map(Number))].filter(d => [-3, -1, 0, 1, 2, 3].includes(d)).join(',');
-    tx(() => { run('UPDATE rooms SET name=?,mode=?,who=?,tone=?,time=?,days=? WHERE id=?', n.name, n.mode, n.who, n.tone, n.time, n.days, r.id); if (n.mode === 'free') run(`UPDATE outbox SET push_at=NULL,dm=0 WHERE room_id=? AND state='wait'`, r.id); all('SELECT * FROM assignments WHERE room_id=?', r.id).forEach(a => schedule(n, a)); }); return {};
+    tx(() => { if ('notify_sent' in b) n.notify_sent = b.notify_sent ? 1 : 0; if ('notify_done' in b) n.notify_done = b.notify_done ? 1 : 0; run('UPDATE rooms SET name=?,mode=?,who=?,tone=?,time=?,days=?,notify_sent=?,notify_done=? WHERE id=?', n.name, n.mode, n.who, n.tone, n.time, n.days, n.notify_sent, n.notify_done, r.id); if (n.mode === 'free') run(`UPDATE outbox SET push_at=NULL,dm=0 WHERE room_id=? AND state='wait'`, r.id); all('SELECT * FROM assignments WHERE room_id=?', r.id).forEach(a => schedule(n, a)); }); return {};
   }, W);
   on('POST', '/api/rooms/:n/unlink', async ({ t, p }) => { const r = myRoom(t, p[0]); run('UPDATE rooms SET group_id=NULL,members=0 WHERE id=?', r.id); if (r.group_id) await line(`${cfg.api}/v2/bot/group/${r.group_id}/leave`, {}).catch(() => {}); return {}; }, T);
   on('DELETE', '/api/rooms/:n', ({ t, p }) => { const r = myRoom(t, p[0]), f = [...filesOf('a.room_id', r.id), ...matsOf('a.room_id', r.id)]; run('DELETE FROM rooms WHERE id=?', r.id); rm(f); return {}; }, T);
