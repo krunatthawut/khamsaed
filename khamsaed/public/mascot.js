@@ -1,7 +1,7 @@
 // น้องคำแสด: มาสคอตที่ขยับได้ หัวกับตัวแยกกัน มีกะพริบตา สีหน้า และเอฟเฟกต์ตามอารมณ์
 (() => {
   const W = 524, HH = 466, BT = 446, BH = 524; // ขนาดภาพต้นฉบับ: หัว 524x466, ตัวเริ่มที่ y=446 สูง 524
-  const SKIN = '#fbdccb', INK = '#3b1a12';
+  const SKIN = '#fdccb8', INK = '#3b1a12';
   const EYE = [[193, 330], [330, 330]], MOUTH = [261, 399];
   const patch = (x, y, rx, ry) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${SKIN}" filter="url(#kf)"/>`;
   const both = f => EYE.map(([x, y]) => f(x, y)).join('');
@@ -24,7 +24,9 @@
     fun: { face: ['joy'], fx: 'note', say: ['สนุกจัง~', 'ลาลาลา~'] },
     excited: { face: ['oh', 'blush'], fx: 'star', say: ['ว้าว!', 'ตื่นเต้นจัง!'] },
     love: { face: ['joy', 'blush'], fx: 'heart', say: ['ขอบคุณนะ!', 'น่ารักที่สุด'] },
-    celebrate: { face: ['joy', 'blush'], fx: 'confetti', say: ['ส่งครบแล้ว เก่งมาก!', 'ฉลองกัน!'] },
+    shy: { face: ['joy', 'blush'], fx: 'heart', turn: 'shy', say: ['เขินจัง~', 'อย่ามองนานสิ'] },
+    spin: { face: ['joy', 'blush'], fx: 'spark', turn: 'spin', say: ['หมุนให้ดู!', 'ตึ่งโป๊ะ!'] },
+    celebrate: { face: ['joy', 'blush'], fx: 'confetti', turn: 'spin', say: ['ส่งครบแล้ว เก่งมาก!', 'ฉลองกัน!'] },
     wait: { face: ['flat'], fx: 'dots', say: ['รอแป๊บนะ...', 'กำลังทำให้อยู่'] },
     think: { face: ['flat'], fx: 'q', say: ['อืม...', 'ขอคิดก่อนนะ'] },
     stressed: { face: ['wavy'], fx: 'sweat', say: ['แย่แล้ว ยังค้างอยู่เลย!', 'รีบหน่อยนะ!'] },
@@ -33,7 +35,10 @@
     down: { face: ['half', 'frown'], fx: 'cloud', say: ['ท้อจัง...', 'สู้ต่อนะ'] },
     surprised: { face: ['oh'], fx: 'bang', say: ['อ๊ะ!', 'จริงเหรอ!'] },
   };
-  const TAP = ['happy', 'fun', 'excited', 'love', 'surprised', 'welcome'];
+  const TAP = ['happy', 'fun', 'excited', 'love', 'surprised', 'welcome', 'spin', 'shy'];
+  // ภาพมุมอื่นสำหรับหมุนตัว: s=ข้าง, b=หลัง, m=ข้างกลับด้าน, f=หน้า
+  const TURN = { spin: 'sbmf', shy: 'sb..........mf' };
+  ['side', 'back'].forEach(n => { const i = new Image(); i.src = `/m/${n}.webp`; });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const css = `
 .ks{--w:200px;position:relative;width:var(--w);height:calc(var(--w)*970/524);user-select:none;-webkit-user-select:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -50,7 +55,8 @@
 .ks-say.on{opacity:1;transform:translate(-50%,-100%) scale(1)}
 .ks-say.wrap{white-space:normal;width:max-content}
 .ks[data-mood=happy] .ks-bob,.ks[data-mood=celebrate] .ks-bob{animation:ks-jump .55s cubic-bezier(.3,1.5,.5,1) 3}
-.ks[data-mood=celebrate] .ks-bob{animation:ks-spin 1s cubic-bezier(.3,1.4,.5,1) 1}
+.ks[data-mood=celebrate] .ks-bob{animation:ks-jump .55s cubic-bezier(.3,1.5,.5,1) 2}
+.ks-alt{position:absolute;left:50%;top:0;height:100%;width:auto;max-width:none;transform:translateX(-50%);opacity:0;z-index:3}.ks.turn .ks-head,.ks.turn .ks-body{opacity:0}.ks.turn .ks-alt{opacity:1}
 .ks[data-mood=welcome] .ks-bob{animation:ks-wave .7s ease-in-out 3}
 .ks[data-mood=fun] .ks-bob{animation:ks-wiggle .5s ease-in-out 4}
 .ks[data-mood=excited] .ks-bob{animation:ks-hop .28s ease-in-out 6}
@@ -112,14 +118,16 @@
   function make(opt = {}) {
     const el = document.createElement('div'); el.className = 'ks'; el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'น้องคำแสด');
     if (opt.size) el.style.setProperty('--w', typeof opt.size === 'number' ? opt.size + 'px' : opt.size);
-    el.innerHTML = `<div class="ks-sh"></div><div class="ks-bob"><div class="ks-head"><img src="/m/head.webp" alt="" draggable="false"><svg viewBox="0 0 ${W} ${HH}" aria-hidden="true"><defs><filter id="kf" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter><filter id="kb"><feGaussianBlur stdDeviation="6"/></filter></defs><g class="ks-face"></g><g class="ks-lid"></g></svg></div><img class="ks-body" src="/m/body.webp" alt="" draggable="false"></div><div class="ks-fx"></div><div class="ks-say" role="status" aria-live="polite"></div>`;
-    let mood = 'idle', tSay, tMood, tBlink;
+    el.innerHTML = `<div class="ks-sh"></div><div class="ks-bob"><div class="ks-head"><img src="/m/head.webp" alt="" draggable="false"><svg viewBox="0 0 ${W} ${HH}" aria-hidden="true"><defs><filter id="kf" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter><filter id="kb"><feGaussianBlur stdDeviation="6"/></filter></defs><g class="ks-face"></g><g class="ks-lid"></g></svg></div><img class="ks-body" src="/m/body.webp" alt="" draggable="false"><img class="ks-alt" alt="" draggable="false"></div><div class="ks-fx"></div><div class="ks-say" role="status" aria-live="polite"></div>`;
+    let mood = 'idle', tSay, tMood, tBlink, tTurn;
+    const alt = () => el.querySelector('.ks-alt');
+    const turn = seq => { clearInterval(tTurn); el.classList.remove('turn'); if (reduce || !seq) return; let i = 0; tTurn = setInterval(() => { const c = seq[i++]; if (c === undefined || c === 'f') { clearInterval(tTurn); el.classList.remove('turn'); return; } if (c !== '.') { alt().src = `/m/${c === 'b' ? 'back' : 'side'}.webp`; alt().style.transform = `translateX(-50%) scaleX(${c === 'm' ? -1 : 1})`; el.classList.add('turn'); } }, 110); };
     const face = el.querySelector('.ks-face'), lid = el.querySelector('.ks-lid'), say = el.querySelector('.ks-say');
     const setFace = m => face.innerHTML = (MOODS[m]?.face || []).map(k => FACE[k]).join('');
     const blink = () => { clearTimeout(tBlink); tBlink = setTimeout(() => { if (!document.hidden && !['happy', 'love', 'celebrate', 'tired', 'down'].includes(mood)) { lid.innerHTML = FACE.blink; setTimeout(() => lid.innerHTML = '', 140); } blink(); }, 2500 + Math.random() * 3500); };
     const api = {
       el,
-      mood(m, ms = 2600) { if (!MOODS[m]) m = 'idle'; mood = m; el.dataset.mood = m; setFace(m); el.querySelector('.ks-bob').style.animation = 'none'; void el.offsetWidth; el.querySelector('.ks-bob').style.animation = ''; if (MOODS[m].fx) emit(el, MOODS[m].fx); clearTimeout(tMood); if (ms && opt.rest !== false) tMood = setTimeout(() => api.mood(opt.base || 'idle', 0), ms); return api; },
+      mood(m, ms = 2600) { if (!MOODS[m]) m = 'idle'; mood = m; el.dataset.mood = m; setFace(m); el.querySelector('.ks-bob').style.animation = 'none'; void el.offsetWidth; el.querySelector('.ks-bob').style.animation = ''; if (MOODS[m].fx) emit(el, MOODS[m].fx); turn(TURN[MOODS[m].turn]); clearTimeout(tMood); if (ms && opt.rest !== false) tMood = setTimeout(() => api.mood(opt.base || 'idle', 0), ms); return api; },
       say(text, ms = 3500) { clearTimeout(tSay); if (!text) { say.classList.remove('on'); return api; } say.innerHTML = text; say.classList.toggle('wrap', text.length > 24); say.classList.add('on'); if (ms) tSay = setTimeout(() => say.classList.remove('on'), ms); return api; },
       react(m, text, ms) { api.mood(m, ms); const s = text ?? (MOODS[m]?.say || [])[Math.random() * 2 | 0]; if (s) api.say(s, ms ? ms + 600 : 3500); return api; },
     };
