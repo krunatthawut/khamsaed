@@ -137,10 +137,68 @@
     api.mood(opt.mood || 'idle', opt.mood && opt.mood !== 'idle' ? 2600 : 0); blink();
     return api;
   }
+  // ไข่ฟัก: น้องคำแสดโผล่หัวจากเปลือกไข่ที่ร้าว เขย่าไปมา ใช้ตอนครูยังไม่เข้าระบบ
+  const eggCss = `
+.ke{position:relative;width:var(--s);height:calc(var(--s)*1.22);transform-origin:50% 96%;animation:ke-wob 3.8s ease-in-out infinite;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ke.eager{animation:ke-wob2 .9s ease-in-out infinite}
+.ke svg{position:absolute;left:0;width:100%;overflow:visible}
+.ke-back{top:0;height:100%;z-index:0}.ke-front{top:0;height:100%;z-index:3;pointer-events:none}
+.ke-in{position:absolute;left:50%;top:calc(var(--s)*.05);z-index:1;translate:-50% 0;animation:ke-peek 3.8s ease-in-out infinite;clip-path:inset(-60% -80% calc(100% - var(--s)*1.02) -80%)}
+.ke.hatch .ke-in{clip-path:none}
+.ke-in .ks{--w:calc(var(--s)*.64)}
+.ke-in .ks-sh{display:none}
+.ke-cap{position:absolute;z-index:4;width:74%;left:8%;top:calc(var(--s)*-.13);transform-origin:30% 100%;rotate:-16deg;animation:ke-cap 3.8s ease-in-out infinite;pointer-events:none}
+.ke-cap svg{position:static}
+.ke-crack{stroke-dasharray:240;stroke-dashoffset:240;animation:ke-crack 3.8s ease-out infinite}
+.ke .ke-chip{position:absolute;z-index:5;width:9%;opacity:0;pointer-events:none;animation:ke-chip 3.8s ease-out infinite}
+.ke-glow{position:absolute;inset:-14% -18% 8%;z-index:-1;border-radius:50%;background:radial-gradient(circle at 50% 46%,rgba(255,255,255,.95),rgba(186,230,253,.55) 42%,transparent 68%);animation:ke-glow 3.8s ease-in-out infinite}
+.ke-shadow{position:absolute;left:12%;right:12%;bottom:-3%;height:8%;border-radius:50%;background:radial-gradient(ellipse,rgba(3,40,80,.28),transparent 70%);z-index:-1}
+.ke.hatch{animation:none}.ke.hatch .ke-front .l{transition:transform .9s cubic-bezier(.2,.8,.3,1),opacity .9s;transform:translate(-34%,18%) rotate(-38deg);opacity:0}
+.ke.hatch .ke-front .r{transition:transform .9s cubic-bezier(.2,.8,.3,1),opacity .9s;transform:translate(34%,18%) rotate(38deg);opacity:0}
+.ke.hatch .ke-back{transition:opacity .6s .2s;opacity:0}.ke.hatch .ke-cap{animation:none;transition:transform 1s cubic-bezier(.2,.8,.3,1),opacity 1s;transform:translate(-40%,-120%) rotate(-120deg);opacity:0}
+.ke.hatch .ke-in{animation:none;transition:translate .8s cubic-bezier(.3,1.5,.5,1);translate:-50% 6%}
+.ke.hatch .ke-crack,.ke.hatch .ke-chip,.ke.hatch .ke-front>path{display:none}
+@keyframes ke-wob{0%,56%,100%{rotate:0deg}60%{rotate:-7deg}64%{rotate:6deg}68%{rotate:-5deg}72%{rotate:4deg}76%{rotate:-2deg}80%{rotate:0deg}}
+@keyframes ke-wob2{0%,100%{rotate:0deg}25%{rotate:-6deg}75%{rotate:6deg}}
+@keyframes ke-peek{0%,52%,100%{translate:-50% 9%}60%{translate:-50% 13%}80%{translate:-50% -2%}88%{translate:-50% 1%}}
+@keyframes ke-cap{0%,56%,100%{rotate:-16deg;translate:0 0}62%{rotate:-8deg;translate:0 -12%}70%{rotate:-22deg;translate:0 -4%}80%{rotate:-14deg;translate:0 -10%}90%{rotate:-16deg;translate:0 0}}
+@keyframes ke-crack{0%,58%{stroke-dashoffset:240}72%,100%{stroke-dashoffset:0}}
+@keyframes ke-chip{0%,60%{opacity:0;transform:translate(0,0) rotate(0)}64%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(260deg)}}
+@keyframes ke-glow{0%,56%,100%{opacity:.75;scale:1}70%{opacity:1;scale:1.06}}
+@media (prefers-reduced-motion:reduce){.ke,.ke *{animation:none!important;transition:none!important}.ke-crack{stroke-dashoffset:0}}
+`;
+  let eggStyled = false, eggN = 0;
+  const shell = (id) => { const g = `<defs><radialGradient id="eg${id}" cx="38%" cy="32%" r="78%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#eef3f8"/><stop offset=".85" stop-color="#c9d4e1"/><stop offset="1" stop-color="#a7b6c8"/></radialGradient><linearGradient id="ei${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8e2ec"/><stop offset="1" stop-color="#9fb0c4"/></linearGradient><clipPath id="ec${id}"><path d="M100 4C153 4 194 92 194 152C194 208 152 240 100 240C48 240 6 208 6 152C6 92 47 4 100 4Z"/></clipPath></defs>`;
+    return g; };
+  const ZIG = 'M0 118L14 104L28 124L42 100L58 126L72 104L86 128L100 102L114 126L128 100L144 124L158 102L172 126L186 104L200 120';
+  function egg(host, opt = {}) {
+    if (!eggStyled) { const st = document.createElement('style'); st.textContent = eggCss; document.head.append(st); eggStyled = true; }
+    const id = ++eggN, S = opt.size || 260, el = document.createElement('div'); el.className = 'ke'; el.style.setProperty('--s', S + 'px'); el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'น้องคำแสดกำลังฟักออกจากไข่');
+    const dots = `<g opacity=".9"><circle cx="40" cy="176" r="9" fill="#38bdf8"/><circle cx="160" cy="170" r="11" fill="#e0202e"/><circle cx="98" cy="206" r="8" fill="#38bdf8"/><circle cx="64" cy="216" r="5" fill="#e0202e"/><circle cx="140" cy="214" r="6" fill="#c3ccd8"/><path d="M8 150 Q30 140 50 150 T92 150 T134 150 T176 150 T198 146" stroke="#e0202e" stroke-width="6" fill="none" opacity=".75"/><path d="M8 160 Q30 150 50 160 T92 160 T134 160 T176 160 T198 156" stroke="#38bdf8" stroke-width="4" fill="none" opacity=".7"/></g>`;
+    const lower = (cls, x0, x1) => `<g class="${cls}" style="transform-origin:${cls === 'l' ? '30%' : '70%'} 90%"><g clip-path="url(#ec${id})"><path d="${ZIG} L200 260 L0 260Z" fill="url(#eg${id})" clip-path="url(#h${cls}${id})"/><g clip-path="url(#h${cls}${id})"><g clip-path="url(#lo${id})">${dots}<ellipse cx="62" cy="168" rx="16" ry="34" fill="#fff" opacity=".7"/></g></g></g></g>`;
+    el.innerHTML = `<div class="ke-glow"></div><div class="ke-shadow"></div>
+      <svg class="ke-back" viewBox="0 0 200 244" aria-hidden="true">${shell(id)}<g clip-path="url(#ec${id})"><path d="M0 96 L200 96 L200 150 L0 150Z" fill="url(#ei${id})"/></g></svg>
+      <div class="ke-in"></div>
+      <svg class="ke-front" viewBox="0 0 200 244" aria-hidden="true"><defs><clipPath id="lo${id}"><path d="${ZIG} L200 260 L0 260Z"/></clipPath><clipPath id="hl${id}"><path d="M-10 -10 L100 -10 L100 102 L92 140 L106 170 L94 200 L104 260 L-10 260Z"/></clipPath><clipPath id="hr${id}"><path d="M100 -10 L210 -10 L210 260 L104 260 L94 200 L106 170 L92 140 L100 102Z"/></clipPath></defs>
+        ${lower('l')}${lower('r')}
+        <path d="${ZIG}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" opacity=".9"/>
+        <path class="ke-crack" d="M100 104 L92 140 L106 170 L94 200 M92 140 L70 150 L60 176 M106 170 L132 178 L140 200" fill="none" stroke="#7b8ea6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="ke-cap"><svg viewBox="0 0 200 130" aria-hidden="true">${shell(id + 'c')}<g clip-path="url(#ec${id}c)"><path d="M0 0 L200 0 ${ZIG.slice(1).split('L').map(p => p.trim()).reverse().map(p => 'L' + p).join(' ')} Z" fill="url(#eg${id}c)"/><ellipse cx="70" cy="46" rx="18" ry="28" fill="#fff" opacity=".8"/><circle cx="130" cy="60" r="10" fill="#38bdf8" opacity=".85"/><circle cx="96" cy="88" r="6" fill="#e0202e" opacity=".85"/></g><path d="${ZIG}" fill="none" stroke="#fff" stroke-width="3" opacity=".9"/></svg></div>
+      ${[[-60, -70, 30], [70, -60, 62], [-40, -90, 46]].map(([x, y, l]) => `<svg class="ke-chip" viewBox="0 0 20 16" style="left:${l}%;top:44%;--x:${x}px;--y:${y}px"><path d="M0 8 L8 0 L20 4 L14 16Z" fill="#eef3f8" stroke="#a7b6c8"/></svg>`).join('')}`;
+    host.replaceChildren(el);
+    const k = make({ size: Math.round(S * .64), mood: opt.mood || 'welcome', onTap: () => {} });
+    el.querySelector('.ke-in').append(k.el, el.querySelector('.ke-cap'));
+    const lines = opt.lines || ['ฮัลโหล! หนูกำลังจะออกมานะ', 'เขย่าๆ ใกล้ได้เจอครูแล้ว!', 'สมัครแล้วหนูจะออกมาช่วยตามงานเลย', 'แตะเบาๆ นะ เปลือกบางแล้ว'];
+    let i = 0; const tap = () => { if (el.classList.contains('hatch')) return; el.classList.add('eager'); setTimeout(() => el.classList.remove('eager'), 1400); k.react(['excited', 'happy', 'shy', 'fun'][i % 4], lines[i % lines.length], 2200); i++; };
+    el.addEventListener('click', tap);
+    const api = { el, k, say: (t, ms) => k.say(t, ms), react: (m, t, ms) => k.react(m, t, ms), eager: on => el.classList.toggle('eager', !!on),
+      hatch: () => new Promise(res => { el.classList.remove('eager'); el.classList.add('hatch'); k.react('celebrate', opt.hatchLine || 'ออกมาแล้ว! ยินดีที่ได้รู้จักนะคะครู', 2600); setTimeout(res, 1100); }) };
+    return api;
+  }
   // ผู้ช่วยลอยมุมจอ
   let buddy;
   const Kham = {
-    make, MOODS: Object.keys(MOODS),
+    make, egg, MOODS: Object.keys(MOODS),
     mount(host, opt) { const k = make(opt); host.replaceChildren(k.el); return k; },
     buddy(tips = []) {
       if (buddy) return buddy; const wrap = document.createElement('div'); wrap.className = 'ks-buddy';

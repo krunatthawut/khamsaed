@@ -5,8 +5,19 @@ import { createApp } from './server.js';
 const calls = []; let pushStatus = 200, replyFail = false;
 const fake = http.createServer(async (q, s) => { const a = []; for await (const c of q) a.push(c); const b = Buffer.concat(a).toString(); if (q.url.endsWith('/content')) { s.writeHead(200, { 'content-type': 'image/jpeg' }); return s.end('JPEGDATA'); } if (q.url.endsWith('/count')) return s.end('{"count":40}'); calls.push({ url: q.url, body: b && JSON.parse(b), auth: q.headers.authorization, rk: q.headers['x-line-retry-key'] }); s.writeHead(/push|multicast/.test(q.url) ? pushStatus : replyFail && /reply/.test(q.url) && b.includes('"flex"') ? 400 : 200); s.end('{}'); });
 const ls = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks')); const L = await ls(fake);
-const app = createApp({ DATA_DIR: dir, LINE_API: L, LINE_DATA_API: L, LINE_CHANNEL_SECRET: 'sec', LINE_CHANNEL_ACCESS_TOKEN: 'tok', SIGNUP_CODE: 'INV', OWNER_EMAIL: 'own@x.co', OWNER_PASSWORD: 'ownerpass1' });
+// Google จำลอง
+const G = { n: 0, folders: [], uploads: [], files: new Map(), upFail: 0, revoked: 0 };
+const gfake = http.createServer(async (q, s) => { const a = []; for await (const c of q) a.push(c); const body = Buffer.concat(a), u = new URL(q.url, 'http://x'), J = (o, st = 200, h = {}) => { s.writeHead(st, { 'content-type': 'application/json', ...h }); s.end(JSON.stringify(o)); };
+  if (u.pathname === '/token') { const p = new URLSearchParams(body.toString()); if (p.get('grant_type') === 'authorization_code') { const tok = { access_token: 'at1', expires_in: 3600, refresh_token: 'rt1', scope: p.get('code') === 'noscope' ? 'openid email' : 'openid https://www.googleapis.com/auth/drive.file', id_token: 'x.' + Buffer.from(JSON.stringify({ email: 'kru@gmail.com' })).toString('base64url') + '.y' }; return J(tok); } return J({ access_token: 'at2', expires_in: 3600 }); }
+  if (u.pathname === '/revoke') { G.revoked++; return J({}); }
+  if (q.headers.authorization !== 'Bearer at1' && q.headers.authorization !== 'Bearer at2' && !u.pathname.startsWith('/session')) return J({ error: 'auth' }, 401);
+  if (q.method === 'POST' && u.pathname === '/drive/v3/files') { const m = JSON.parse(body); const id = 'F' + ++G.n; G.folders.push({ id, ...m }); return J({ id }); }
+  if (q.method === 'POST' && u.pathname === '/upload/drive/v3/files') { if (G.upFail) return J({ error: 'x' }, 500); const m = JSON.parse(body), n = ++G.n; G.uploads.push({ n, ...m, mime: q.headers['x-upload-content-type'] }); s.writeHead(200, { location: `${GURL}/session/${n}` }); return s.end(); }
+  if (q.method === 'PUT' && u.pathname.startsWith('/session/')) { const id = 'D' + u.pathname.split('/')[2]; G.files.set(id, body); return J({ id, webViewLink: 'https://drive.google.com/file/d/' + id }); }
+  const m = u.pathname.match(/^\/drive\/v3\/files\/(\w+)$/); if (m && u.searchParams.get('alt') === 'media') { if (!G.files.has(m[1])) return J({}, 404); s.writeHead(200, { 'content-type': 'application/octet-stream' }); return s.end(G.files.get(m[1])); }
+  J({}, 404); });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks')); const L = await ls(fake), GURL = await ls(gfake);
+const app = createApp({ DATA_DIR: dir, LINE_API: L, LINE_DATA_API: L, LINE_CHANNEL_SECRET: 'sec', LINE_CHANNEL_ACCESS_TOKEN: 'tok', SIGNUP_CODE: 'INV', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'csec', GOOGLE_AUTH_URL: GURL + '/auth', GOOGLE_TOKEN_URL: GURL + '/token', GOOGLE_API: GURL, GOOGLE_REVOKE_URL: GURL + '/revoke', OWNER_EMAIL: 'own@x.co', OWNER_PASSWORD: 'ownerpass1' });
 await app.owner(); const B = await ls(app.server); let n = 0;
 const client = () => { let ck = ''; const f = async (m, u, b, h = {}) => { const r = await fetch(B + u, { method: m, headers: { cookie: ck, ...(b && { 'content-type': 'application/json' }), ...h }, body: b && (typeof b === 'string' ? b : JSON.stringify(b)) }); const c = r.headers.getSetCookie()[0]; if (c) ck = c.split(';')[0]; const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; } return { s: r.status, j, h: r.headers }; }; f.ck = () => ck; return f; };
 const hook = async (ev, sig) => { const b = JSON.stringify({ events: [ev] }); const r = await fetch(B + '/webhook', { method: 'POST', body: b, headers: { 'x-line-signature': sig ?? crypto.createHmac('sha256', 'sec').update(b).digest('base64') } }); await app.idle(); return r.status; };
@@ -15,9 +26,10 @@ const t1 = client(), t2 = client(); let room, a1, data; const load = async () =>
 const due = d => app.addDay(app.today(), d) + 'T23:59';
 
 test('สมัครและเข้าสู่ระบบ', async () => {
-  assert.equal((await t1('POST', '/api/signup', { email: 'a@x.co', name: 'ครูเอ', password: 'password1', code: 'no' })).s, 400);
-  assert.equal((await t1('POST', '/api/signup', { email: 'a@x.co', name: 'ครูเอ', password: 'password1', code: 'INV' })).s, 200);
-  assert.equal((await t2('POST', '/api/signup', { email: 'b@x.co', name: 'ครูบี', password: 'password1', code: 'INV' })).s, 200);
+  assert.equal((await t1('POST', '/api/signup', { email: 'a@x.co', name: 'ครูเอ', password: 'password1', code: 'no', consent: true })).s, 400);
+  assert.match((await t1('POST', '/api/signup', { email: 'a@x.co', name: 'ครูเอ', password: 'password1', code: 'INV' })).j.error, /ยอมรับ/);
+  assert.equal((await t1('POST', '/api/signup', { email: 'a@x.co', name: 'ครูเอ', password: 'password1', code: 'INV', consent: true })).s, 200);
+  assert.equal((await t2('POST', '/api/signup', { email: 'b@x.co', name: 'ครูบี', password: 'password1', code: 'INV', consent: true, school: 'โรงเรียนบี' })).s, 200);
   assert.equal((await client()('POST', '/api/login', { email: 'a@x.co', password: 'wrong' })).s, 400);
   assert.equal((await client()('GET', '/api/rooms')).s, 401);
   assert.equal((await t1('POST', '/api/rooms', { name: 'x' }, { origin: 'https://evil.example' })).s, 403);
@@ -45,6 +57,13 @@ test('สั่งงาน: ประกาศพร้อมลิงก์ �
   const ann = await say('สวัสดี'); assert.match(ann, new RegExp('งานใหม่[\\s\\S]*/r/' + data.key + '\\?a=' + a1)); assert.match(ann, /"type":"flex"/); assert.match(calls[0].url, /reply/); assert.equal(await say('สวัสดี'), '');
   assert.match(await say('งาน'), /carousel[\s\S]*งานหนึ่ง[\s\S]*ส่งแล้ว 0\/3 คน/); assert.match(await say('งาน ' + a1), /ยังไม่ส่ง: เลขที่ 1, 2, 3/); assert.match(await say('งาน 99999'), /ไม่พบงาน/);
 });
+test('คำสั่งใหม่: งานวันนี้ ใกล้ส่ง เลยกำหนด สรุป เช็กรายคน เมนู ปุ่มลัด', async () => {
+  const menu = await say('เมนู'); for (const w of ['งานวันนี้', 'ใกล้ส่ง', 'เลยกำหนด', 'งานค้าง', 'สรุปห้อง', 'เช็กงานของฉัน', 'ขอลิงก์ส่งงาน']) assert.ok(menu.includes(w), w); assert.match(menu, /quickReply/);
+  assert.match(await say('งานวันนี้'), /งานที่ครูสั่งวันนี้[\s\S]*งานหนึ่ง/); assert.match(await say('ใกล้ส่ง'), /งานใกล้ครบกำหนด[\s\S]*งานหนึ่ง/); assert.match(await say('เลยกำหนด'), /ไม่มีงานเลยกำหนดค้าง/);
+  assert.match(await say('งานค้าง'), /สรุปคนที่ยังไม่ส่ง/); assert.match(await say('ใครไม่ส่ง'), /สรุปคนที่ยังไม่ส่ง/); assert.match(await say('สรุป'), /ส่งงานแล้วรวม 0%/);
+  assert.match(await say('เช็ก'), /เช็ก 12/); assert.match(await say('เช็ก 1'), /ต้นกล้า ใจดีมาก[\s\S]*ยังไม่ส่ง 1 งาน/); assert.match(await say('เช็ก 1002'), /ใบข้าว/); assert.match(await say('รหัส 1003'), /SUM/);
+  assert.match(await say('เช็ก ต้นกล้า'), /ต้นกล้า ใจดีมาก/); assert.match(await say('ชื่อ ไม่มีคนนี้'), /ไม่พบ/); assert.match(await say('2'), /ใบข้าว/); assert.equal(await say('999'), '');
+});
 let k1;
 test('นักเรียนส่งงานทางเว็บด้วยรหัสประจำตัว', async () => {
   const st = client(); assert.equal((await st('GET', '/r/' + data.key)).s, 200); assert.equal((await st('GET', '/api/r/' + data.key)).j.list.length, 1);
@@ -59,7 +78,16 @@ test('นักเรียนส่งงานทางเว็บด้ว�
   assert.equal((await client()('GET', `/file/${f}?k=${k2}`)).s, 404); assert.equal((await client()('GET', `/file/${f}?k=${k1}`)).s, 200);
 });
 test('การ์ดไม่ผ่าน: ตอบเป็นข้อความแทน', async () => {
-  replyFail = true; const out = await say('งาน'); replyFail = false; assert.equal(calls.length, 2); assert.equal(calls[1].body.messages[0].type, 'text'); assert.match(calls[1].body.messages[0].text, /ส่งงานที่\n.*\/r\//);
+  replyFail = true; const out = await say('งาน'); replyFail = false; assert.equal(calls.length, 2); assert.equal(calls[1].body.messages[0].type, 'text'); assert.match(calls[1].body.messages[0].text, /ส่งงานที่\n.*\/r\//); assert.match(JSON.stringify(calls[1].body.messages), /อัปเดตการส่งงาน.*เลขที่ 1, 2 ส่งแล้ว/);
+});
+test('ทวงทั้งหมด ตารางส่ง อัปเดตการส่ง ฉลองส่งครบ และแชตส่วนตัว', async () => {
+  assert.doesNotMatch(await say('สวัสดี'), /อัปเดตการส่งงาน/, 'อัปเดตครั้งเดียว');
+  assert.match(await say('ทวง'), /ทวงงาน[\s\S]*ส่งงานเลย/); assert.match(await say('ทวง ' + a1), /ยังรออยู่นะ: เลขที่ 3/); assert.match(await say('ตารางส่ง'), /ตารางส่งงาน[\s\S]*งานหนึ่ง/);
+  const one = (await t1('POST', '/api/assignments', { rooms: [room], title: 'งานเดี่ยว', due: due(1), max: 5, assign_all: false, students: [data.students[0].id], announce: false })).j.id;
+  await client()('POST', `/api/s/${k1}/${one}/text`, { text: 'เสร็จ' }); await new Promise(r => setTimeout(r, 30)); assert.match(await say('ครับ'), /ส่งครบทุกคนแล้ว/);
+  await t1('DELETE', '/api/assignments/' + one);
+  assert.match(await say('งานของฉัน', 'U9', null), /ผูก LINE กับรหัสนักเรียนก่อน/); assert.match(await say('ผูก 1001', 'U9', null), /เลขที่ 1/); assert.match(await say('งานของฉัน', 'U9', null), /ต้นกล้า ใจดีมาก/);
+  assert.match(await say('ผูกฉัน 1002', 'U8'), /เลขที่ 2/);
 });
 test('ทวงอัตโนมัติ: รอฟรีก่อน แล้ว push เมื่อครบ 2 ชม.', async () => {
   const at = Date.parse(app.addDay(app.today(), 1) + 'T17:00:30+07:00'); app.clock.skew = at - Date.now(); calls.length = 0; await app.tick(); assert.equal(calls.length, 0);
@@ -96,6 +124,105 @@ test('อัปโหลดผ่านเว็บ จำกัดขนาด'
   const k = data.students[2].key, up = b => fetch(`${B}/api/s/${k}/${a1}/file?name=a.html`, { method: 'POST', body: b, headers: { 'content-type': 'text/html' } }).then(r => r.status, () => 'ตัดการเชื่อมต่อ');
   assert.equal(await up('<script>1</script>'), 200); assert.notEqual(await up(Buffer.alloc(26 * 1024 * 1024)), 200); await load(); const f = data.files.find(x => x.name === 'a.html'); const r = await t1('GET', '/file/' + f.id); assert.match(r.h.get('content-disposition'), /^attachment/); assert.equal(r.h.get('content-type'), 'application/octet-stream');
 });
+test('Google Drive: เชื่อมบัญชี งานลงไดรฟ์ครู เปิดไฟล์ สำรองลงระบบ และยกเลิก', async () => {
+  const go = (u, extra = '') => fetch(B + u, { redirect: 'manual', headers: { cookie: t1.ck() + extra } });
+  const st = await go('/oauth/google/start'); assert.equal(st.status, 302); const loc = new URL(st.headers.get('location')); assert.equal(loc.searchParams.get('client_id'), 'cid'); assert.match(loc.searchParams.get('scope'), /drive\.file/); assert.equal(loc.searchParams.get('access_type'), 'offline');
+  const state = loc.searchParams.get('state'), gst = `; gst=${state}`;
+  assert.match((await go('/oauth/google/callback?code=good&state=wrong', gst)).headers.get('location'), /err=state/);
+  assert.match((await go(`/oauth/google/callback?code=noscope&state=${state}`, gst)).headers.get('location'), /err=scope/);
+  assert.match((await go(`/oauth/google/callback?code=good&state=${state}`, gst)).headers.get('location'), /ok=1/);
+  const me = (await t1('GET', '/api/me')).j; assert.equal(me.drive.email, 'kru@gmail.com'); assert.ok(me.drive.ok); assert.ok(me.drive.root); const row = app.db.prepare('SELECT g_refresh FROM teachers WHERE email=?').get('a@x.co'); assert.ok(!row.g_refresh.includes('rt1'), 'เก็บ token แบบเข้ารหัส');
+  const sk = data.students[2].key, up = await fetch(`${B}/api/s/${sk}/${a1}/file?name=${encodeURIComponent('รายงาน.pdf')}`, { method: 'POST', body: 'DRIVEPDF', headers: { 'content-type': 'application/pdf' } }); assert.equal(up.status, 200);
+  const u1 = G.uploads.at(-1); assert.match(u1.name, /^3 .* - รายงาน\.pdf$/); const af = G.folders.find(f => f.id === u1.parents[0]); assert.match(af.name, new RegExp('#' + a1)); const rf = G.folders.find(f => f.id === af.parents[0]); assert.equal(rf.name, 'ม.2/1'.replace('/', '-')); assert.equal(G.folders.find(f => f.id === rf.parents[0]).name, 'น้องคำแสด');
+  await load(); const df = data.files.find(f => f.drive_link); assert.ok(df); assert.equal((await t1('GET', '/file/' + df.id)).j, 'DRIVEPDF'); assert.equal((await client()('GET', `/file/${df.id}?k=${sk}`)).j, 'DRIVEPDF'); assert.equal((await t2('GET', '/file/' + df.id)).s, 404);
+  assert.ok(data.assignments.find(a => a.id === a1).folder, 'มีลิงก์โฟลเดอร์งาน');
+  const mat = await fetch(`${B}/api/materials?name=ใบงาน.pdf`, { method: 'POST', body: 'MATD', headers: { 'content-type': 'application/pdf', cookie: t1.ck() } }).then(r => r.json()); assert.ok(mat.drive);
+  const aid = (await t1('POST', '/api/assignments', { rooms: [room], title: 'มีสื่อในไดรฟ์', due: due(4), max: 5, announce: false, materials: [{ id: mat.id }] })).j.id; await load(); const m = data.assignments.find(a => a.id === aid).materials[0]; assert.ok(m.drive_link); assert.equal((await client()('GET', `/m/${m.id}?k=${k1}`)).j, 'MATD');
+  G.upFail = 1; const before = fs.readdirSync(dir + '/files').length; assert.equal((await fetch(`${B}/api/s/${sk}/${a1}/file?name=b.pdf`, { method: 'POST', body: 'LOCAL', headers: { 'content-type': 'application/pdf' } })).status, 200, 'ไดรฟ์ล่ม นักเรียนยังส่งได้'); G.upFail = 0; assert.equal(fs.readdirSync(dir + '/files').length, before + 1);
+  assert.equal((await t1('POST', '/api/google/disconnect')).s, 200); assert.equal(G.revoked, 1); assert.equal((await t1('GET', '/api/me')).j.drive, null);
+  await t1('DELETE', '/api/assignments/' + aid);
+});
+test('บัญชีครู: เปลี่ยนชื่อ โรงเรียน รูปโปรไฟล์ ภาษา', async () => {
+  const me = (await t1('PATCH', '/api/me', { name: 'ครูเอใหม่', school: 'โรงเรียนเอ', lang: 'en' })).j; assert.equal(me.name, 'ครูเอใหม่'); assert.equal(me.school, 'โรงเรียนเอ'); assert.equal(me.lang, 'en');
+  assert.equal((await t1('POST', '/api/me/avatar', 'not image', { 'content-type': 'image/png' })).s, 400);
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'); const av = (await fetch(B + '/api/me/avatar', { method: 'POST', body: png, headers: { 'content-type': 'image/png', cookie: t1.ck() } }).then(r => r.json())).avatar; assert.match(av, /^\/avatar\/av/);
+  const g = await fetch(B + av); assert.equal(g.status, 200); assert.equal(g.headers.get('content-type'), 'image/png'); assert.equal((await fetch(B + '/avatar/av' + 'x'.repeat(20) + '.png')).status, 404);
+  assert.equal((await t1('GET', '/api/me')).j.avatar, av);
+});
+test('โพสต์ประกาศ แนบไฟล์ ปักหมุด แจ้ง LINE และนักเรียนเห็น', async () => {
+  const mat = await fetch(`${B}/api/materials?name=notes.pdf`, { method: 'POST', body: 'PDFPOST', headers: { 'content-type': 'application/pdf', cookie: t1.ck() } }).then(r => r.json());
+  const pid = (await t1('POST', '/api/posts', { rooms: [room], body: 'พรุ่งนี้สอบย่อยบทที่ 2', materials: [{ id: mat.id }, { kind: 'link', url: 'https://example.com/quiz' }], announce: true })).j.id; assert.ok(pid);
+  assert.match(await say('สวัสดี'), /ประกาศ[\s\S]*สอบย่อย/);
+  await load(); const p = data.posts.find(x => x.id === pid); assert.equal(p.materials.length, 2);
+  const st = (await client()('GET', '/api/s/' + k1)).j; assert.equal(st.posts[0].body, 'พรุ่งนี้สอบย่อยบทที่ 2'); assert.equal(st.teacher, 'ครูเอใหม่'); const fm = st.posts[0].materials.find(m => m.kind === 'file');
+  assert.equal((await client()('GET', `/m/${fm.id}?k=${k1}`)).j, 'PDFPOST'); assert.equal((await t2('GET', `/m/${fm.id}`)).s, 404);
+  assert.equal((await t1('PATCH', '/api/posts/' + pid, { pinned: true })).s, 200); await load(); assert.equal(data.posts[0].pinned, 1);
+  assert.equal((await t2('DELETE', '/api/posts/' + pid)).s, 404);
+});
+test('รีโพสต์: นำโพสต์และงานจากห้องหนึ่งไปอีกห้อง พร้อมสำเนาไฟล์', async () => {
+  const r2 = (await t1('POST', '/api/rooms', { name: 'ม.2/2', students: [{ no: 1, code: '1001', name: 'ต้นกล้า ใจดีมาก' }] })).j.id;
+  const lib = (await t1('GET', '/api/library')).j; assert.ok(lib.posts.length); assert.ok(lib.assignments.length);
+  const src = lib.posts[0]; const np = (await t1('POST', '/api/repost', { kind: 'post', id: src.id, rooms: [r2] })).j.id; assert.ok(np);
+  const d2 = (await t1('GET', '/api/rooms/' + r2)).j; assert.equal(d2.posts[0].body, src.body); assert.equal(d2.posts[0].materials.length, 2);
+  const withMat = lib.assignments.find(a => a.files) || lib.assignments[0];
+  assert.match((await t1('POST', '/api/repost', { kind: 'assignment', id: withMat.id, rooms: [r2] })).j.error, /กำหนดส่ง/);
+  const na = (await t1('POST', '/api/repost', { kind: 'assignment', id: withMat.id, rooms: [r2], due: due(5), announce: false })).j.id; const d3 = (await t1('GET', '/api/rooms/' + r2)).j; const a = d3.assignments.find(x => x.id === na); assert.equal(a.title, withMat.title); assert.equal(a.materials.length, withMat.files);
+  assert.equal((await t2('POST', '/api/repost', { kind: 'post', id: src.id, rooms: [r2] })).s, 404);
+  globalThis.room2 = r2;
+});
+test('นักเรียนเข้าด้วยรหัสประจำตัว: พบทุกห้องของตัวเอง และเลือกโรงเรียนเมื่อรหัสซ้ำ', async () => {
+  const c = client(); const f = (await c('POST', '/api/find', { code: '1001' })).j; assert.equal(f.classes.length, 2); assert.ok(f.classes.every(x => x.name === 'ต้นกล้า ใจดีมาก')); assert.ok(f.classes[0].teacher);
+  const hub = (await c('POST', '/api/hub', { keys: f.classes.map(x => x.key) })).j; assert.equal(hub.classes.length, 2);
+  assert.equal((await c('POST', '/api/find', { code: 'nope' })).s, 404);
+  const rb = (await t2('POST', '/api/rooms', { name: 'ป.6', students: [{ no: 1, code: '1001', name: 'คนอื่น' }] })).j.id;
+  const pk = (await c('POST', '/api/find', { code: '1001' })).j; assert.equal(pk.pick.length, 2); assert.ok(!JSON.stringify(pk).includes('คนอื่น'));
+  const g = pk.pick.find(x => x.label === 'โรงเรียนบี'); const only = (await c('POST', '/api/find', { code: '1001', group: g.id })).j; assert.equal(only.classes.length, 1); assert.equal(only.classes[0].name, 'คนอื่น');
+  await t1('PATCH', '/api/rooms/' + globalThis.room2, { archived: true }); const pk2 = (await c('POST', '/api/find', { code: '1001', group: pk.pick.find(x => x.id !== g.id).id })).j; assert.equal(pk2.classes.length, 1);
+  assert.equal((await t1('GET', '/api/rooms')).j.find(x => x.id === globalThis.room2).archived, 1); await t2('DELETE', '/api/rooms/' + rb);
+});
+test('นักเรียนกดทำแล้วโดยไม่แนบไฟล์ และยกเลิกได้', async () => {
+  const aid = (await t1('POST', `/api/rooms/${room}/assignments`, { title: 'สอบออนไลน์', due: due(3), max: 10, announce: false })).j.id;
+  assert.equal((await client()('POST', `/api/s/${k1}/${aid}/done`)).s, 200);
+  let st = (await client()('GET', '/api/s/' + k1)).j.list.find(a => a.id === aid); assert.equal(st.status, 'checking'); assert.equal(st.mark, 1);
+  await load(); assert.equal(data.subs.find(b => b.a === aid).mark, 1);
+  assert.equal((await client()('POST', `/api/s/${k1}/${aid}/undo`)).s, 200); st = (await client()('GET', '/api/s/' + k1)).j.list.find(a => a.id === aid); assert.equal(st.status, 'todo');
+  await t1('DELETE', '/api/assignments/' + aid);
+});
+test('แดชบอร์ดครู และจัดการห้อง: ตั้งชื่อ วิชา สี', async () => {
+  assert.equal((await t1('PATCH', '/api/rooms/' + room, { name: 'ม.2/1 ห้องเรียนพิเศษ', subject: 'วิทยาศาสตร์', color: 3 })).s, 200); assert.equal((await t1('PATCH', '/api/rooms/' + room, { color: 99 })).s, 400);
+  const d = (await t1('GET', '/api/dashboard')).j; assert.ok(d.rooms.find(r => r.name === 'ม.2/1 ห้องเรียนพิเศษ' && r.subject === 'วิทยาศาสตร์' && r.color === 3)); assert.ok(d.students >= 3); assert.ok(Array.isArray(d.upcoming)); assert.ok(Array.isArray(d.recent)); assert.ok(!d.rooms.find(r => r.id === globalThis.room2), 'ห้องที่เก็บแล้วไม่แสดง');
+});
+test('PDPA: ขอสำเนาข้อมูล', async () => {
+  const r = await fetch(B + '/api/me/export', { headers: { cookie: t1.ck() } }); assert.equal(r.status, 200); assert.match(r.headers.get('content-disposition'), /attachment/); const j = await r.json(); assert.equal(j.account.email, 'a@x.co'); assert.ok(j.rooms[0].students.length); assert.ok(!JSON.stringify(j).includes('"pw"'));
+});
+test('เกม: ส่งงานได้ EXP ตรงเวลาได้เพิ่ม ฟักไข่ ได้ตัวละคร ป้าย และยกเลิกแล้ว EXP หาย', async () => {
+  const c = client(), early = (await t1('POST', `/api/rooms/${room}/assignments`, { title: 'งานเกม', due: due(5), max: 10, announce: false })).j.id;
+  const g0 = (await c('GET', `/api/s/${k1}/game`)).j; assert.ok(g0.on); assert.equal(g0.egg, 40);
+  await c('POST', `/api/s/${k1}/${early}/done`); let g = (await c('GET', `/api/s/${k1}/game`)).j; assert.equal(g.xp - g0.xp, 20, 'ส่ง 10 + ตรงเวลา 5 + ล่วงหน้า 5');
+  await c('POST', `/api/s/${k1}/${early}/done`); assert.equal((await c('GET', `/api/s/${k1}/game`)).j.xp, g.xp, 'ส่งซ้ำไม่ได้ EXP ซ้ำ');
+  await c('POST', `/api/s/${k1}/${early}/undo`); assert.equal((await c('GET', `/api/s/${k1}/game`)).j.xp, g0.xp);
+  await c('POST', `/api/s/${k1}/${early}/done`); g = (await c('GET', `/api/s/${k1}/game`)).j; assert.ok(g.badges.includes('first')); assert.ok(g.badges.includes('early'));
+  if (g.have < 40) { const sid = data.students.find(x => x.key === k1).id; assert.equal((await t1('POST', `/api/students/${sid}/bonus`, { amount: 99 })).s, 400); await t1('POST', `/api/students/${sid}/bonus`, { amount: 40, reason: 'ช่วยเพื่อน' }); }
+  const h = (await c('POST', `/api/s/${k1}/hatch`)).j; assert.match(h.code, /^c\d+$/); g = (await c('GET', `/api/s/${k1}/game`)).j; assert.equal(g.pets.length, 1); assert.equal(g.pet, h.code); assert.ok(g.badges.includes('star') || g.xp >= 40);
+  while ((await c('GET', `/api/s/${k1}/game`)).j.have >= 40) await c('POST', `/api/s/${k1}/hatch`);
+  assert.match((await c('POST', `/api/s/${k1}/hatch`)).j.error, /พลังงาน/);
+  assert.equal((await c('POST', `/api/s/${k1}/pet`, { code: 'c99' })).s, 400);
+  assert.equal(g.seats.length, data.students.length); assert.equal(g.rank, null, 'ปิดอันดับเป็นค่าเริ่มต้น');
+  await t1('PATCH', '/api/rooms/' + room, { rank_show: true }); g = (await c('GET', `/api/s/${k1}/game`)).j; assert.ok(g.rank.length); assert.ok(!g.rank.some(x => /\s/.test(x.name)), 'แสดงแค่ชื่อต้น');
+  await t1('PATCH', '/api/rooms/' + room, { game_on: false }); assert.match((await c('POST', `/api/s/${k1}/hatch`)).j.error, /ปิดระบบเกม/); await t1('PATCH', '/api/rooms/' + room, { game_on: true });
+  await t1('DELETE', '/api/assignments/' + early);
+});
+test('เช็กอารมณ์: ส่งทุกห้อง ครูเห็นในห้องเรียนเสมือนและแดชบอร์ด วันละครั้งได้ EXP', async () => {
+  const c = client(), keys = (await c('POST', '/api/find', { code: '1001' })).j.classes?.map(x => x.key) || [k1];
+  assert.equal((await c('POST', '/api/mood', { keys, mood: 9 })).s, 400);
+  const x0 = (await c('GET', `/api/s/${k1}/game`)).j.xp; assert.ok((await c('POST', '/api/mood', { keys, mood: 5, note: 'ไม่สบาย' })).j.n >= 1);
+  await c('POST', '/api/mood', { keys, mood: 4 }); const g = (await c('GET', `/api/s/${k1}/game`)).j; assert.equal(g.xp - x0, 2, 'วันละครั้ง'); assert.equal(g.mood.mood, 4);
+  const v = (await t1('GET', `/api/rooms/${room}/game`)).j; assert.equal(v.moods[3], 1); assert.ok(v.students.find(s => s.mood === 4)); assert.ok(v.race.length); assert.ok(v.students.every(s => ['miss', 'sent', 'graded', 'redo'].includes(s.status)));
+  assert.equal((await t2('GET', `/api/rooms/${room}/game`)).s, 404);
+  const d = (await t1('GET', '/api/dashboard')).j; assert.ok(d.care.find(x => x.mood === 4));
+  await t1('PATCH', '/api/rooms/' + room, { mood_on: false }); assert.equal((await c('POST', '/api/mood', { keys: [k1], mood: 1 })).j.n, 0); await t1('PATCH', '/api/rooms/' + room, { mood_on: true });
+  const hub = (await c('POST', '/api/hub', { keys: [k1] })).j.classes[0]; assert.equal(hub.mood, 4); assert.ok(hub.game.level >= 1);
+});
 test('เช็กชื่อด้วย QR ที่หมุน', async () => {
   const q = (await t1('POST', `/api/rooms/${room}/qr`)).j.id, u = (await t1('GET', '/api/qr/' + q)).j.url.split('/'), s = client(), body = { id: q, tok: u.at(-1) };
   assert.equal((await s('POST', '/api/checkin', body)).s, 400); await s('POST', `/api/r/${data.key}/who`, { code: '1001' }); assert.equal((await s('POST', '/api/checkin', body)).j.name, 'ต้นกล้า ใจดีมาก'); app.clock.skew += 40000; assert.equal((await s('POST', '/api/checkin', body)).s, 400);
@@ -111,8 +238,13 @@ test('ผู้ดูแลระบบ: ภาพรวม ระงับ ต�
   const b = (await o('GET', '/api/owner')).j.find(x => x.email === 'b@x.co'); await o('POST', `/api/owner/${b.id}/suspend`, { on: true }); assert.equal((await t2('GET', '/api/rooms')).s, 401); assert.match((await client()('POST', '/api/login', { email: 'b@x.co', password: 'password1' })).j.error, /ระงับ/);
   await o('POST', `/api/owner/${b.id}/suspend`, { on: false }); assert.equal((await client()('POST', '/api/login', { email: 'b@x.co', password: 'password1' })).s, 200);
   await o('PUT', '/api/owner/settings', { signup: 'closed', code: '', trial: 14 }); assert.match((await client()('POST', '/api/signup', { email: 'c@x.co', name: 'c', password: 'password1' })).j.error, /ปิดรับสมัคร/);
-  await o('PUT', '/api/owner/settings', { signup: 'open', code: '', trial: 14 }); assert.equal((await client()('POST', '/api/signup', { email: 'c@x.co', name: 'c', password: 'password1' })).s, 200);
+  await o('PUT', '/api/owner/settings', { signup: 'open', code: '', trial: 14 }); assert.equal((await client()('POST', '/api/signup', { email: 'c@x.co', name: 'c', password: 'password1', consent: true })).s, 200);
   const c = (await o('GET', '/api/owner')).j.find(x => x.email === 'c@x.co'); assert.equal(c.paid_until, app.addDay(app.today(), 14)); assert.equal((await o('DELETE', '/api/owner/' + c.id)).s, 200); assert.equal((await t1('GET', '/api/owner/overview')).s, 403);
 });
-test('ลบห้องแล้วไฟล์หายจริง', async () => { assert.ok(fs.readdirSync(dir + '/files').length); for (const x of (await t1('GET', '/api/rooms')).j) await t1('DELETE', '/api/rooms/' + x.id); await new Promise(r => setTimeout(r, 200)); assert.equal(fs.readdirSync(dir + '/files').length, 0); assert.equal((await client()('GET', '/api/s/' + k1)).s, 404); assert.equal((await client()('GET', '/api/r/' + data.key)).s, 404); });
-test.after(() => { app.server.close(); app.server.closeAllConnections(); fake.close(); fake.closeAllConnections(); app.db.close(); fs.rmSync(dir, { recursive: true }); });
+test('PDPA: ลบบัญชีตัวเอง ต้องใส่รหัสผ่าน', async () => {
+  const c = client(); await c('POST', '/api/signup', { email: 'del@x.co', name: 'ลบ', password: 'password1', consent: true }); await c('POST', '/api/rooms', { name: 'ชั่วคราว' });
+  assert.equal((await c('POST', '/api/me/delete', { password: 'wrong' })).s, 400); assert.equal((await c('POST', '/api/me/delete', { password: 'password1' })).s, 200);
+  assert.equal((await client()('POST', '/api/login', { email: 'del@x.co', password: 'password1' })).s, 400);
+});
+test('ลบห้องแล้วไฟล์หายจริง', async () => { assert.ok(fs.readdirSync(dir + '/files').length); for (const x of (await t1('GET', '/api/rooms')).j) await t1('DELETE', '/api/rooms/' + x.id); await new Promise(r => setTimeout(r, 200)); assert.deepEqual(fs.readdirSync(dir + '/files').filter(f => !f.startsWith('av')), []); assert.equal((await client()('GET', '/api/s/' + k1)).s, 404); assert.equal((await client()('GET', '/api/r/' + data.key)).s, 404); });
+test.after(() => { app.server.close(); app.server.closeAllConnections(); fake.close(); fake.closeAllConnections(); gfake.close(); gfake.closeAllConnections(); app.db.close(); fs.rmSync(dir, { recursive: true }); });
