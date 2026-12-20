@@ -8,6 +8,10 @@ const get = () => { try { return JSON.parse(localStorage.getItem(LS)); } catch {
 const ytId = u => (u.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/) || [])[1];
 const I = { file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', drive: '<path d="M8 3h8l6 10-4 7H6l-4-7z"/><path d="M8 3l6 10h8M2 13h12l-4 7"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', play: '<path d="M8 5v14l11-7z" fill="currentColor"/>' };
 const ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
+// ย่อรูปจากมือถือก่อนส่ง (ด้านยาวไม่เกิน 1800px) ช่วยให้ส่งเร็วและประหยัดพื้นที่
+const shrink = async f => { if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type) || f.size < 700 * 1024) return f;
+  try { const b = await createImageBitmap(f), k = Math.min(1, 1800 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .82)); return blob && blob.size < f.size ? new File([blob], f.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : f; } catch { return f; } };
 const ST = { todo: ['ยังไม่ส่ง', 'c-red'], checking: ['กำลังตรวจ', 'c-sky'], done: ['ตรวจแล้ว', 'c-ok'], redo: ['ครูให้แก้', 'c-amb'] };
 let K = P[1] === 's' ? P[2] : get()?.key, info, D, tab = 'todo', buddy;
 const toast = (t, mood) => { to.textContent = t; to.hidden = false; clearTimeout(tm); tm = setTimeout(() => to.hidden = true, 5000); if (mood) buddy?.react(mood, null, 2400); };
@@ -60,9 +64,9 @@ m.addEventListener('change', e => { if (e.target.type !== 'file') return; const 
 m.onsubmit = async e => { const f = e.target; if (!f.dataset.id) return; e.preventDefault(); const id = f.dataset.id, fs = [...f.querySelector('input[type=file]').files], links = f.querySelector('[data-k=link]').value.split(/\s+/).filter(Boolean), t = f.querySelector('[data-k=text]').value.trim(), b = f.querySelector('button.go');
   if (!fs.length && !links.length && !t) return toast('เลือกไฟล์ ใส่ลิงก์ หรือพิมพ์คำตอบก่อนนะ', 'think');
   const bad = links.find(u => !/^https?:\/\/\S+$/i.test(u)); if (bad) return toast('ลิงก์ต้องขึ้นต้นด้วย https://', 'sad');
-  const big = fs.find(x => x.size > 26214400); if (big) return toast(big.name + ' ใหญ่เกิน 25 MB ลองอัปขึ้น Google Drive แล้วส่งเป็นลิงก์แทน', 'sad');
+  const big = fs.find(x => x.size > 26214400 && !/^image\//.test(x.type)); if (big) return toast(big.name + ' ใหญ่เกิน 25 MB ลองอัปขึ้น Google Drive แล้วส่งเป็นลิงก์แทน', 'sad');
   b.disabled = true; let n = 0; const all = fs.length + links.length + (t ? 1 : 0); buddy.react('wait', 'กำลังส่งให้นะ...', 0);
-  try { for (const x of fs) { b.textContent = `กำลังส่ง ${++n}/${all}`; await api('POST', `/api/s/${K}/${id}/file?name=${encodeURIComponent(x.name.slice(-120))}`, x, x.type || 'application/octet-stream'); }
+  try { for (let x of fs) { b.textContent = `กำลังส่ง ${++n}/${all}`; x = await shrink(x); await api('POST', `/api/s/${K}/${id}/file?name=${encodeURIComponent(x.name.slice(-120))}`, x, x.type || 'application/octet-stream'); }
     for (const u of links) { b.textContent = `กำลังส่ง ${++n}/${all}`; await api('POST', `/api/s/${K}/${id}/link`, JSON.stringify({ url: u })); }
     if (t) await api('POST', `/api/s/${K}/${id}/text`, JSON.stringify({ text: t })); tab = 'sent'; await draw(); document.getElementById('a' + id)?.setAttribute('open', ''); toast('ส่งงานเรียบร้อย ครูได้รับแล้ว', 'celebrate'); buddy.say('ส่งงานแล้ว เก่งมาก!', 3500);
   } catch (er) { await draw().catch(() => {}); toast((n > 1 ? 'ส่งได้บางส่วน · ' : '') + er.message, 'sad'); } };
