@@ -38,7 +38,8 @@
   const KUDO = { help: ['🤲', 'ช่วยเหลือฉัน'], kind: ['💗', 'ใจดี'], smart: ['⭐', 'เก่งมาก'], fun: ['😄', 'ทำให้ยิ้มได้'], team: ['🤝', 'เพื่อนร่วมทีมที่ดี'] };
   const HELP = { basic: ['🍞', 'ไม่สบาย หิว หรือเหนื่อย'], safe: ['🛡️', 'มีเรื่องไม่สบายใจ หรือถูกแกล้ง'], study: ['📘', 'เรียนไม่เข้าใจ อยากให้ครูช่วย'], talk: ['💬', 'อยากคุยกับครู'] };
   const VIS = { teacher: ['🔒', 'ครูเท่านั้น'], pick: ['👥', 'ครูและเพื่อนที่เลือก'], class: ['🏫', 'ครูและเพื่อนทั้งห้อง'] };
-  const EMO = { wave: ['👋', 'โบกมือ'], clap: ['👏', 'ปรบมือ'], heart: ['💖', 'ส่งใจ'], laugh: ['😂', 'หัวเราะ'], think: ['🤔', 'คิด'], jump: ['🦘', 'กระโดด'], dance: ['💃', 'เต้น'], hand: ['✋', 'ยกมือ'], wow: ['😮', 'ว้าว'], sleep: ['😴', 'ง่วง'] };
+  const EMO = { wave: ['👋', 'โบกมือ'], wai: ['🙏', 'ไหว้'], bow: ['🙇', 'โค้ง'], clap: ['👏', 'ปรบมือ'], cheer: ['🙌', 'เย้!'], thumbs: ['👍', 'ยกนิ้ว'], heart: ['💖', 'หัวใจ'], laugh: ['😂', 'หัวเราะ'], think: ['🤔', 'คิด'], hand: ['✋', 'ยกมือ'], point: ['👉', 'ชี้'], shrug: ['🤷', 'ยักไหล่'], jump: ['🦘', 'กระโดด'], dance: ['💃', 'เต้น'], dance2: ['🕺', 'เต้นมันส์'], sad: ['😔', 'เศร้า'], cry: ['😭', 'ร้องไห้'], shy: ['☺️', 'เขิน'], wow: ['😮', 'ว้าว'], sleep: ['😴', 'ง่วง'] };
+  const FACE = { f_happy: ['😊', 'ยิ้ม'], f_laugh: ['😆', 'ขำ'], f_love: ['😍', 'ปลื้ม'], f_wow: ['😲', 'ตกใจ'], f_wink: ['😉', 'ขยิบตา'], f_think: ['🧐', 'สงสัย'], f_shy: ['😳', 'เขินอาย'], f_sad: ['😢', 'เสียใจ'], f_sleepy: ['🥱', 'ง่วงนอน'], f_angry: ['😤', 'หงุดหงิด'] };
   const css = `.kc{--s:48px;position:relative;display:inline-grid;place-items:end center;width:var(--s);height:var(--s);flex:none;border-radius:50%;background:radial-gradient(circle at 50% 38%,#fff 0,#e0f2fe 55%,#bae6fd);box-shadow:0 0 0 2px #fff,0 3px 8px rgba(11,37,69,.18);overflow:visible}
 .kc.r2{background:radial-gradient(circle at 50% 38%,#fff,#bae6fd 55%,#38bdf8)}.kc.r3{background:radial-gradient(circle at 50% 38%,#fff,#ddd6fe 55%,#a78bfa)}.kc.r4{background:radial-gradient(circle at 50% 38%,#fffbeb,#fde68a 50%,#f59e0b);box-shadow:0 0 0 2px #fff,0 0 14px rgba(245,158,11,.7)}
 .kc-in{position:relative;width:92%;aspect-ratio:524/466;margin-bottom:6%}.kc-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.kc-acc{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -48,5 +49,5 @@
 .xpbar{height:12px;border-radius:6px;background:#e6eef6;overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}.xpbar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#ffd43b,#f59e0b 55%,#e0202e);transition:width .8s cubic-bezier(.2,.8,.3,1)}
 .lvchip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 12px Prompt,sans-serif;color:#7c2d12;background:linear-gradient(180deg,#fff7c2,#fde68a);border:1px solid #f59e0b}`;
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
-  window.Game = { CH, RAR, byCode, head, dress, lvName, BADGE, MOOD, XPK, PRAISE, KUDO, HELP, VIS, EMO };
+  window.Game = { CH, RAR, byCode, head, dress, lvName, BADGE, MOOD, XPK, PRAISE, KUDO, HELP, VIS, EMO, FACE };
 })();

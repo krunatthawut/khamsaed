@@ -1,5 +1,8 @@
 // น้องคำแสด: เว็บครู + บอท LINE + ตัวตั้งเวลาทวง (Node 22.13+ ไม่ใช้ไลบรารีภายนอก)
 import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -96,8 +99,9 @@ export function createApp(env = process.env) {
   CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, chat_id INT NOT NULL REFERENCES chat ON DELETE CASCADE, by_id INT REFERENCES students ON DELETE CASCADE, reason TEXT, at TEXT, closed_at TEXT, UNIQUE(chat_id,by_id));
   CREATE TABLE IF NOT EXISTS mutes(room_id INT NOT NULL REFERENCES rooms ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, until INT, PRIMARY KEY(room_id,student_id));
   CREATE TABLE IF NOT EXISTS plants(room_id INT NOT NULL REFERENCES rooms ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, date TEXT, PRIMARY KEY(student_id,date));
+  CREATE TABLE IF NOT EXISTS previews(url TEXT PRIMARY KEY, title TEXT, image TEXT, site TEXT, ok INT, at INT);
   CREATE INDEX IF NOT EXISTS ch1 ON chat(room_id,id); CREATE INDEX IF NOT EXISTS pr1 ON praises(student_id); CREATE INDEX IF NOT EXISTS ku1 ON kudos(to_id); CREATE INDEX IF NOT EXISTS ku2 ON kudos(room_id,at); CREATE INDEX IF NOT EXISTS hp1 ON helps(room_id); CREATE INDEX IF NOT EXISTS pl1 ON plants(room_id);`);
-  for (const m of ["ALTER TABLE moods ADD COLUMN vis TEXT DEFAULT 'teacher'", 'ALTER TABLE moods ADD COLUMN share TEXT', 'ALTER TABLE rooms ADD COLUMN fr_n INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN fr_xp INT DEFAULT 10', 'ALTER TABLE rooms ADD COLUMN vr_p INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN vr_xp INT DEFAULT 8', 'ALTER TABLE rooms ADD COLUMN streak_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN gold_until INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN gold_x INT DEFAULT 2', 'ALTER TABLE rooms ADD COLUMN star_id INT', 'ALTER TABLE rooms ADD COLUMN star_note TEXT', 'ALTER TABLE rooms ADD COLUMN star_at TEXT', 'ALTER TABLE rooms ADD COLUMN chat_on INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN world_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN kudos_on INT DEFAULT 1']) try { db.exec(m); } catch {}
+  for (const m of ['ALTER TABLE teachers ADD COLUMN line_uid TEXT', 'ALTER TABLE teachers ADD COLUMN line_code TEXT', 'ALTER TABLE teachers ADD COLUMN look TEXT', 'ALTER TABLE rooms ADD COLUMN bot_cmds TEXT', 'ALTER TABLE rooms ADD COLUMN layout TEXT', 'ALTER TABLE rooms ADD COLUMN theme TEXT', 'ALTER TABLE rooms ADD COLUMN decor TEXT', 'ALTER TABLE students ADD COLUMN look TEXT', "ALTER TABLE moods ADD COLUMN vis TEXT DEFAULT 'teacher'", 'ALTER TABLE moods ADD COLUMN share TEXT', 'ALTER TABLE rooms ADD COLUMN fr_n INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN fr_xp INT DEFAULT 10', 'ALTER TABLE rooms ADD COLUMN vr_p INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN vr_xp INT DEFAULT 8', 'ALTER TABLE rooms ADD COLUMN streak_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN gold_until INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN gold_x INT DEFAULT 2', 'ALTER TABLE rooms ADD COLUMN star_id INT', 'ALTER TABLE rooms ADD COLUMN star_note TEXT', 'ALTER TABLE rooms ADD COLUMN star_at TEXT', 'ALTER TABLE rooms ADD COLUMN chat_on INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN world_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN kudos_on INT DEFAULT 1']) try { db.exec(m); } catch {}
   for (const { id } of db.prepare('SELECT id FROM rooms WHERE key IS NULL').all()) db.prepare('UPDATE rooms SET key=? WHERE id=?').run(rnd(12), id);
   const cache = new Map();
   const q = s => { let p = cache.get(s); if (!p) cache.set(s, p = db.prepare(s)); return p; };
@@ -171,6 +175,8 @@ export function createApp(env = process.env) {
     lines: room ? [Tx('แตะปุ่มด้านล่าง หรือพิมพ์คำสั่งเองก็ได้', { size: 'sm', color: '#4A5D76' }), { type: 'box', layout: 'vertical', backgroundColor: '#FFF4E0', cornerRadius: '12px', paddingAll: '10px', contents: [Tx('เช็กงานค้างของตัวเอง', { size: 'sm', weight: 'bold', color: '#9A5300' }), Tx('พิมพ์ เช็ก ตามด้วยเลขที่ รหัสประจำตัว หรือชื่อ เช่น เช็ก 12', { size: 'xs', color: '#9A5300' })] }]
       : [Tx('เชิญเราเข้ากลุ่ม LINE ของห้อง แล้วคุณครูพิมพ์ ผูกห้อง ตามด้วยรหัสจากหน้าเว็บ', { size: 'sm', color: '#4A5D76' }), Tx('นักเรียน: พิมพ์ ผูก ตามด้วยรหัสประจำตัว แล้วพิมพ์ งานของฉัน เพื่อดูสถานะงานแบบส่วนตัว', { size: 'sm', color: '#0369A1', weight: 'bold' })],
     foot: room ? grid([['งานวันนี้', 'งานวันนี้', 1], ['งานทั้งหมด', 'งาน']], [['ใกล้ส่ง', 'ใกล้ส่ง'], ['ตารางส่ง 7 วัน', 'ตารางส่ง']], [['งานค้าง', 'งานค้าง'], ['เลยกำหนด', 'เลยกำหนด']], [['ทวงทั้งหมด', 'ทวง', 1], ['สรุปห้อง', 'สรุป']], [['เช็กงานของฉัน', 'เช็ก'], ['ขอลิงก์ส่งงาน', 'ส่ง']]) : [btn('เปิดเว็บน้องคำแสด', cfg.base, 1)] })), HELP);
+  const cardHelpS = room => { const l = roomCmds(room).filter(k => CMD_LABEL[k] && k !== 'menu'), rows = []; for (let i = 0; i < l.length; i += 2) rows.push(l.slice(i, i + 2).map((k, j) => [CMD_LABEL[k][0], CMD_LABEL[k][1], !i && !j ? 1 : 0]));
+    return fbk(flex('เมนูนักเรียน', bubble({ img: 'list', tagText: 'เมนู', tagColor: '#0EA5E9', title: `เมนูห้อง ${room.name}`, lines: [Tx('คำสั่งที่นักเรียนใช้ได้ในกลุ่มนี้ แตะปุ่มได้เลย', { size: 'sm', color: '#4A5D76' }), Tx('พิมพ์ซ้ำ ๆ น้องคำแสดจะไม่ตอบนะ จะได้ไม่รบกวนเพื่อน', { size: 'xs', color: '#9A5300' })], foot: rows.length ? grid(...rows) : [btn('เปิดหน้าส่งงาน', roomUrl(room), 1)] })), 'คำสั่งที่ใช้ได้: ' + l.map(k => CMD_LABEL[k][1]).join(', ')); };
   const cardEmpty = (room, title = 'ตอนนี้ยังไม่มีงาน', text = 'ครูสั่งงานเมื่อไร น้องคำแสดจะประกาศในกลุ่มให้ทันที') => fbk(flex(title, bubble({ img: 'done', tagText: 'ว่างจ้า', tagColor: '#11743A', title, lines: [Tx(text, { size: 'sm', color: '#4A5D76' })], foot: grid([['งานทั้งหมด', 'งาน'], ['เมนู', 'เมนู']]) })), `${title}\n${text}`);
   const cardNotFound = (room, n) => fbk(flex(`ไม่พบงานหมายเลข ${n}`, bubble({ img: 'list', tagText: 'ไม่พบงาน', tagColor: '#5D7290', title: `ไม่พบงานหมายเลข ${n}`, lines: [Tx('ลองดูหมายเลขงานจากรายการทั้งหมดอีกครั้งนะ', { size: 'sm', color: '#4A5D76' })], foot: [btn('ดูงานทั้งหมด', 'งาน', 1)] })), `ไม่พบงานหมายเลข ${n} ในห้องนี้ พิมพ์ งาน เพื่อดูรายการ`);
   const cardHello = () => fbk(flex('สวัสดี น้องคำแสดมาช่วยตามงานแล้ว', bubble({ img: 'new', tagText: 'สวัสดี', tagColor: '#E0202E', title: 'น้องคำแสดมาช่วยตามงานแล้ว!', lines: [Tx('คุณครูพิมพ์ ผูกห้อง ตามด้วยรหัส 6 ตัวจากหน้าตั้งค่าของห้องในเว็บ เช่น ผูกห้อง ABC234', { size: 'sm', color: '#4A5D76' })], foot: [btn('เปิดเว็บน้องคำแสด', cfg.base + '/app', 1)] })), 'สวัสดี น้องคำแสดมาช่วยตามงานแล้ว\nคุณครูกรุณาพิมพ์ ผูกห้อง ตามด้วยรหัสจากหน้าเว็บ เช่น ผูกห้อง ABC234');
@@ -182,7 +188,8 @@ export function createApp(env = process.env) {
     return fbk(flex(`เลขที่ ${st.no} ${st.name}: ค้าง ${pend.length} งาน`, bubble({ img: pend.length ? 'remind' : 'done', tagText: `เลขที่ ${st.no}`, tagColor: pend.length ? '#E0202E' : '#11743A', title: st.name,
       lines: [Tx(pend.length ? `ยังไม่ส่ง ${pend.length} งาน · ส่งแล้ว ${n}/${l.length}` : l.length ? `ส่งครบทุกงานแล้ว ${n}/${l.length} เก่งมาก!` : 'ยังไม่มีงานที่ได้รับมอบหมาย', { size: 'sm', weight: 'bold', color: pend.length ? '#C8161D' : '#11743A' }), ...pend.slice(0, 8).map(line_)], pct: l.length ? n / l.length * 100 : null,
       foot: [btn(pend.length ? 'ส่งงานเลย' : 'เปิดหน้าส่งงาน', roomUrl(room, pend[0]), 1)] })), `เลขที่ ${st.no} ${st.name}\n` + (pend.length ? pend.map(a => `#${a.id} ${a.title} (${when(a)})`).join('\n') : 'ส่งครบแล้ว') + `\n\nส่งงานที่\n${roomUrl(room)}`); };
-  const cardAsk = () => fbk(flex('เช็กงานของฉัน', bubble({ img: 'list', tagText: 'เช็กงานของฉัน', tagColor: '#0EA5E9', title: 'อยากรู้ว่าค้างงานอะไร?', lines: [Tx('พิมพ์ เช็ก ตามด้วยอย่างใดอย่างหนึ่ง', { size: 'sm', color: '#4A5D76' }), row('เลขที่', 'เช็ก 12'), row('รหัส', 'เช็ก 20251'), row('ชื่อ', 'เช็ก ภูผา')], foot: grid([['งานค้างทั้งห้อง', 'งานค้าง'], ['เมนู', 'เมนู']]) })), 'พิมพ์ เช็ก ตามด้วยเลขที่ รหัสประจำตัว หรือชื่อ เช่น เช็ก 12');
+  const cardAsk = (look = true) => look ? fbk(flex('เช็กงานของฉัน', bubble({ img: 'list', tagText: 'เช็กงานของฉัน', tagColor: '#0EA5E9', title: 'อยากรู้ว่าค้างงานอะไร?', lines: [Tx('พิมพ์ เช็ก ตามด้วยอย่างใดอย่างหนึ่ง', { size: 'sm', color: '#4A5D76' }), row('เลขที่', 'เช็ก 12'), row('รหัส', 'เช็ก 20251'), row('ชื่อ', 'เช็ก ภูผา')], foot: grid([['งานทั้งหมด', 'งาน'], ['เมนู', 'เมนู']]) })), 'พิมพ์ เช็ก ตามด้วยเลขที่ รหัสประจำตัว หรือชื่อ เช่น เช็ก 12')
+    : fbk(flex('เช็กงานของฉัน', bubble({ img: 'list', tagText: 'เช็กงานของฉัน', tagColor: '#0EA5E9', title: 'ผูก LINE กับรหัสของเธอก่อนนะ', lines: [Tx('พิมพ์ ผูกฉัน ตามด้วยรหัสประจำตัวครั้งเดียว แล้วพิมพ์ เช็ก ได้ทุกครั้ง', { size: 'sm', color: '#4A5D76' }), row('ตัวอย่าง', 'ผูกฉัน 20251'), Tx('หรือเปิดหน้าส่งงานแล้วใส่รหัส จะเห็นงานทุกวิชา', { size: 'xs', color: '#5D7290' })], foot: [btn('เปิดหน้าส่งงาน', cfg.base + '/s', 1)] })), 'พิมพ์ ผูกฉัน ตามด้วยรหัสประจำตัว แล้วพิมพ์ เช็ก เพื่อดูงานของเธอ');
   const cardPick = (q, l) => fbk(flex(`พบ ${l.length} คนที่ชื่อมีคำว่า ${q}`, bubble({ img: 'list', tagText: 'เลือกคน', tagColor: '#0EA5E9', title: `พบ ${l.length} คน เลือกให้หน่อยนะ`, foot: l.slice(0, 6).map(st => btn(`${st.no}. ${st.name}`.slice(0, 20), `เช็ก ${st.no}`)) })), `พบหลายคน พิมพ์ เช็ก ตามด้วยเลขที่:\n` + l.map(st => `${st.no}. ${st.name}`).join('\n'));
   const cardSummary = room => { const as = all('SELECT * FROM assignments WHERE room_id=?', room.id); let tot = 0, got = 0, late = 0; for (const a of as) { const p = prog(a); tot += p.n; got += p.n - p.m; if (now() > a.due && p.m) late++; }
     const open_ = as.filter(a => now() <= a.due).length, n = one('SELECT count(*) n FROM students WHERE room_id=?', room.id).n;
@@ -200,6 +207,17 @@ export function createApp(env = process.env) {
       'ตารางส่งงาน 7 วัน\n' + ([...g].map(([d, as]) => `${lab(d)}: ` + as.map(a => `#${a.id} ${a.title}`).join(', ')).join('\n') || 'ยังไม่มีงานต้องส่ง')); };
   const remindAll = room => all('SELECT * FROM assignments WHERE room_id=? ORDER BY due', room.id).filter(a => missing(a).length && (a.late_ok || now() <= a.due)).slice(0, 10);
   const cardRemindAll = (room, l) => l.length === 1 ? cardRemind(room, l[0], missing(l[0]), remindText(room, l[0])) : fbk(flex(`ทวงงาน ${l.length} งาน ห้อง ${room.name}`, { type: 'carousel', contents: l.map(a => cardRemind(room, a).contents) }), l.map(a => remindText(room, a)).join('\n\n').slice(0, 4800));
+  // คำสั่ง LINE: ครูใช้ได้ทุกคำสั่ง นักเรียนใช้ได้เฉพาะที่ครูอนุญาต (กันการกดเล่นจนรบกวนกลุ่ม)
+  const CMDS = ['menu', 'list', 'today', 'soon', 'week', 'late', 'detail', 'link', 'mine', 'bind', 'missing', 'remind', 'summary', 'lookup'], CMD_DEF = ['menu', 'list', 'soon', 'week', 'link', 'mine', 'bind'];
+  const CMD_LABEL = { menu: ['เมนู', 'เมนู'], list: ['งานทั้งหมด', 'งาน'], today: ['งานวันนี้', 'งานวันนี้'], soon: ['ใกล้ส่ง', 'ใกล้ส่ง'], week: ['ตารางส่ง', 'ตารางส่ง'], late: ['เลยกำหนด', 'เลยกำหนด'], link: ['ส่งงาน', 'ส่ง'], mine: ['เช็กงานของฉัน', 'เช็ก'], missing: ['งานค้าง', 'งานค้าง'], remind: ['ทวงทั้งหมด', 'ทวง'], summary: ['สรุปห้อง', 'สรุป'] };
+  const roomCmds = r => { try { const l = JSON.parse(r?.bot_cmds || 'null'); return Array.isArray(l) ? l.filter(x => CMDS.includes(x)) : CMD_DEF; } catch { return CMD_DEF; } };
+  const cmdOf = t => /^ผูกห้อง /i.test(t) || /^ครู [a-z0-9]{6}$/i.test(t) ? 'admin' : /^(เมนู|วิธีใช้|ช่วยเหลือ|help|คำสั่ง)$/i.test(t) ? 'menu' : /^(งาน|งานทั้งหมด|เช็[กค]งาน|ดูงาน)$/.test(t) ? 'list' : /^(งานวันนี้|วันนี้|งานใหม่)$/.test(t) ? 'today'
+    : /^(ใกล้ส่ง|ใกล้กำหนด|งานใกล้ส่ง|ส่งพรุ่งนี้)$/.test(t) ? 'soon' : /^(เลยกำหนด|งานเลยกำหนด|เกินกำหนด)$/.test(t) ? 'late' : /^(งาน|ส่ง|ส่งงาน) ?#?\d{1,9}$/.test(t) ? 'detail' : /^(งานค้าง|คนค้าง|ใครค้าง|ใครไม่ส่ง|ใครยังไม่ส่ง)$/.test(t) ? 'missing'
+    : /^(ทวง|ทวงงาน|ทวงทั้งหมด|ทวงเลย)( ?#?\d{1,9})?$/.test(t) ? 'remind' : /^(ตารางส่ง|ตาราง|ตารางงาน|สัปดาห์นี้)$/.test(t) ? 'week' : /^ผูก(ฉัน)? ?\S{1,30}$/.test(t) ? 'bind' : /^(สรุป|ภาพรวม|สรุปห้อง)$/.test(t) ? 'summary'
+    : /^(ส่ง|ส่งงาน|ลิง[กค]์|ลิง[กค]์ส่งงาน)$/.test(t) ? 'link' : /^(เช็[กค]|เช็[กค]งานของฉัน|งานของฉัน|ของฉัน|ตรวจสอบ)$/.test(t) ? 'mine' : /^(เช็[กค]|ค้น|หา|ตรวจสอบ|งานของ|เลขที่|รหัส|ชื่อ) ?.{1,60}$/.test(t) || /^\d{1,12}$/.test(t) ? 'lookup' : null;
+  const spam = new Map(); // กันกดรัว: คนละไม่เกิน 4 คำสั่งต่อ 10 นาที และคำสั่งเดิมในกลุ่มเดียวกันซ้ำภายใน 90 วินาทีจะไม่ตอบ
+  const spamOk = (group, uid, t) => { const n = ms(), k1 = 'u' + group + uid, k2 = 'c' + group + t, a = (spam.get(k1) || []).filter(x => n - x < 6e5); if (a.length >= 4 || (spam.get(k2) || 0) > n - 9e4) return false; a.push(n); spam.set(k1, a); spam.set(k2, n); if (spam.size > 5000) spam.clear(); return true; };
+  const QRfor = (room, isT) => (isT ? Object.keys(CMD_LABEL) : roomCmds(room).filter(k => CMD_LABEL[k])).slice(0, 13).map(k => ({ type: 'action', action: { type: 'message', label: CMD_LABEL[k][0], text: CMD_LABEL[k][1] } }));
   const QR = [['เมนู', 'เมนู'], ['งานวันนี้', 'งานวันนี้'], ['งานค้าง', 'งานค้าง'], ['ใกล้ส่ง', 'ใกล้ส่ง'], ['ตารางส่ง', 'ตารางส่ง'], ['ทวงทั้งหมด', 'ทวง'], ['เช็กงานของฉัน', 'เช็ก'], ['ส่งงาน', 'ส่ง']].map(([l, t]) => ({ type: 'action', action: { type: 'message', label: l, text: t } }));
 
   const postText = (room, p) => `ประกาศจากครู ห้อง ${room.name}\n${p.body.slice(0, 3000)}\n\nดูในห้องเรียน\n${roomUrl(room)}`;
@@ -247,7 +265,7 @@ export function createApp(env = process.env) {
   const tick = async () => {
     if (ticking) return; ticking = true;
     try {
-      run('DELETE FROM events WHERE at<?', ms() - 3 * 864e5); run('DELETE FROM pending WHERE at<?', ms() - 36e5); run('DELETE FROM sessions WHERE exp<?', ms()); run('DELETE FROM qr WHERE exp<?', ms()); run('DELETE FROM moods WHERE date<?', addDay(today(), -90)); run('DELETE FROM chat WHERE at<?', now(-30 * 864e5)); run('DELETE FROM mutes WHERE until<?', ms()); run('DELETE FROM praises WHERE at<?', now(-365 * 864e5)); run('DELETE FROM kudos WHERE at<?', now(-365 * 864e5)); run('DELETE FROM helps WHERE closed_at<?', now(-180 * 864e5)); run('DELETE FROM plants WHERE date<?', addDay(today(), -365)); run('DELETE FROM pgoals WHERE at<?', now(-365 * 864e5)); rm(all('SELECT disk FROM materials WHERE assignment_id IS NULL AND post_id IS NULL AND draft_id IS NULL AND at<? AND disk IS NOT NULL', ms() - 864e5)); run('DELETE FROM materials WHERE assignment_id IS NULL AND post_id IS NULL AND draft_id IS NULL AND at<?', ms() - 864e5);
+      run('DELETE FROM events WHERE at<?', ms() - 3 * 864e5); run('DELETE FROM pending WHERE at<?', ms() - 36e5); run('DELETE FROM sessions WHERE exp<?', ms()); run('DELETE FROM qr WHERE exp<?', ms()); run('DELETE FROM moods WHERE date<?', addDay(today(), -90)); run('DELETE FROM chat WHERE at<?', now(-30 * 864e5)); run('DELETE FROM mutes WHERE until<?', ms()); run('DELETE FROM praises WHERE at<?', now(-365 * 864e5)); run('DELETE FROM kudos WHERE at<?', now(-365 * 864e5)); run('DELETE FROM helps WHERE closed_at<?', now(-180 * 864e5)); run('DELETE FROM plants WHERE date<?', addDay(today(), -365)); run('DELETE FROM pgoals WHERE at<?', now(-365 * 864e5)); run('DELETE FROM previews WHERE at<?', ms() - 30 * 864e5); rm(all('SELECT disk FROM materials WHERE assignment_id IS NULL AND post_id IS NULL AND draft_id IS NULL AND at<? AND disk IS NOT NULL', ms() - 864e5)); run('DELETE FROM materials WHERE assignment_id IS NULL AND post_id IS NULL AND draft_id IS NULL AND at<?', ms() - 864e5);
       if (!cfg.token) return;
       for (const { id } of all(`SELECT id FROM outbox WHERE state='wait' AND push_at<=? ORDER BY at LIMIT 50`, now())) {
         const o = one(`SELECT * FROM outbox WHERE id=? AND state='wait'`, id); if (!o) continue;
@@ -372,12 +390,14 @@ export function createApp(env = process.env) {
   const bot = async ev => {
     const src = ev.source || {}, group = src.type === 'group' ? src.groupId : null, dm = src.type === 'user';
     let room = group && one('SELECT * FROM rooms WHERE group_id=?', group);
-    const out = [], say = (t, qr) => out.push(msg(t, qr));
+    const out = [], say = (t, qr) => out.push(msg(t, qr)), isT = !!(room && src.userId && one('SELECT 1 FROM teachers WHERE id=? AND line_uid=?', room.teacher_id, src.userId));
     if (ev.type === 'leave' && group) { run('UPDATE rooms SET group_id=NULL,members=0 WHERE group_id=?', group); return; }
     if (ev.type === 'join') out.push(cardHello());
     if (ev.type === 'follow') out.push(cardHelp(null));
     if (ev.type === 'message' && ev.message?.type === 'text') {
-      const t = ev.message.text.trim().replace(/\s+/g, ' '); let x;
+      let t = ev.message.text.trim().replace(/\s+/g, ' '), x; const ck = cmdOf(t);
+      if ((x = t.match(/^ครู ([a-z0-9]{6})$/i))) { const tc = one('SELECT * FROM teachers WHERE line_code=?', x[1].toUpperCase()); if (tc && src.userId) { run('UPDATE teachers SET line_uid=NULL WHERE line_uid=?', src.userId); run('UPDATE teachers SET line_uid=?,line_code=NULL WHERE id=?', src.userId, tc.id); say(`ผูก LINE นี้กับครู${tc.name} แล้ว\nตอนนี้ใช้ได้ทุกคำสั่งในกลุ่มของห้องคุณครู ส่วนนักเรียนใช้ได้เฉพาะคำสั่งที่ครูอนุญาต`); } else if (!room || isT) say('รหัสครูไม่ถูกต้อง ดูรหัสใหม่ที่หน้า บัญชีของฉัน ในเว็บนะ'); t = ''; }
+      else if (room && ck && ck !== 'admin' && !isT && (!roomCmds(room).includes(ck) || !spamOk(group, src.userId || '', t))) { if (!roomCmds(room).includes(ck) && !one('SELECT line_uid FROM teachers WHERE id=?', room.teacher_id).line_uid && (spam.get('h' + group) || 0) < ms() - 6 * 36e5) { spam.set('h' + group, ms()); say('คำสั่งนี้สำหรับคุณครู\nคุณครูผูก LINE ของตัวเองได้ที่เว็บ หน้า บัญชีของฉัน → ผูก LINE ของครู แล้วจะใช้ได้ทุกคำสั่ง ส่วนนักเรียนพิมพ์ เมนู เพื่อดูคำสั่งที่ใช้ได้'); } t = ''; }
       if ((x = t.match(/^ผูกห้อง ([a-z0-9]{6})$/i)) && group) {
         const r = one('SELECT * FROM rooms WHERE link_code=?', x[1].toUpperCase());
         if (room) say(`กลุ่มนี้ผูกกับห้อง ${room.name} อยู่แล้ว ถ้าจะเปลี่ยนให้ยกเลิกในหน้าเว็บก่อน`);
@@ -387,7 +407,7 @@ export function createApp(env = process.env) {
           run('UPDATE rooms SET group_id=?,members=?,link_code=? WHERE id=?', group, n, code6(), r.id); room = one('SELECT * FROM rooms WHERE id=?', r.id);
           say(`ผูกกับห้อง ${r.name} เรียบร้อย\nพิมพ์ งาน, ส่ง หรือ คนค้าง เพื่อถามน้องคำแสดได้เลย`); out.push(cardLink(room));
         }
-      } else if ((room || dm) && /^(เมนู|วิธีใช้|ช่วยเหลือ|help|คำสั่ง)$/i.test(t)) out.push(cardHelp(room));
+      } else if ((room || dm) && /^(เมนู|วิธีใช้|ช่วยเหลือ|help|คำสั่ง)$/i.test(t)) out.push(room && !isT ? cardHelpS(room) : cardHelp(room));
       else if (room && /^(งาน|งานทั้งหมด|เช็[กค]งาน|ดูงาน)$/.test(t)) {
         const l = all('SELECT * FROM assignments WHERE room_id=? ORDER BY (due<?) , CASE WHEN due<? THEN -julianday(due) ELSE julianday(due) END LIMIT 10', room.id, now(), now()), n = one('SELECT count(*) n FROM assignments WHERE room_id=?', room.id).n;
         out.push(l.length ? fbk(cardList(room, l, n > 10 ? `งาน 10 จาก ${n} งาน ห้อง` : 'งานทั้งหมด ห้อง'), `งานของห้อง ${room.name}\n` + l.map(a => `#${a.id} ${a.title} (${when(a)})`).join('\n') + `\n\nส่งงานที่\n${roomUrl(room)}`) : cardEmpty(room));
@@ -412,7 +432,7 @@ export function createApp(env = process.env) {
       else if (room && (x = t.match(/^ผูกฉัน ?(\S{1,30})$/))) { const st = findSt(room, x[1], 'code')[0]; if (!st) out.push(msg(`ไม่พบรหัส ${x[1]} ในห้องนี้`)); else if (!src.userId) out.push(msg('ผูกบัญชีไม่ได้ ลองใหม่อีกครั้ง')); else { run('UPDATE students SET uid=NULL WHERE room_id=? AND uid=?', room.id, src.userId); run('UPDATE students SET uid=? WHERE id=?', src.userId, st.id); out.push(msg(`ผูก LINE กับเลขที่ ${st.no} ${st.name} แล้ว\nแชตส่วนตัวกับน้องคำแสดแล้วพิมพ์ งานของฉัน เพื่อดูสถานะงานได้ทุกเมื่อ`)); } }
       else if (room && /^(สรุป|ภาพรวม|สรุปห้อง)$/.test(t)) out.push(cardSummary(room));
       else if (room && /^(ส่ง|ส่งงาน|ลิง[กค]์|ลิง[กค]์ส่งงาน)$/.test(t)) out.push(cardLink(room));
-      else if (room && /^(เช็[กค]|เช็[กค]งานของฉัน|งานของฉัน|ของฉัน|ตรวจสอบ)$/.test(t)) out.push(cardAsk());
+      else if (room && /^(เช็[กค]|เช็[กค]งานของฉัน|งานของฉัน|ของฉัน|ตรวจสอบ)$/.test(t)) { const me = src.userId && one('SELECT * FROM students WHERE room_id=? AND uid=?', room.id, src.userId); out.push(me && !isT ? cardStudent(room, me) : cardAsk(isT || roomCmds(room).includes('lookup'))); }
       else if (room && ((x = t.match(/^(?:เช็[กค]|ค้น|หา|ตรวจสอบ|งานของ) ?(.{1,60})$/)) || (x = t.match(/^(เลขที่|รหัส|ชื่อ) ?(.{1,60})$/)) && (x = [x[0], x[2], { 'เลขที่': 'no', 'รหัส': 'code', 'ชื่อ': 'name' }[x[1]]]))) {
         const l = findSt(room, x[1], x[2]);
         out.push(l.length === 1 ? cardStudent(room, l[0]) : l.length ? cardPick(x[1], l) : fbk(flex('ไม่พบนักเรียน', bubble({ img: 'list', tagText: 'ไม่พบ', tagColor: '#5D7290', title: `ไม่พบ "${x[1]}" ในห้องนี้`, lines: [Tx('ลองพิมพ์ เช็ก ตามด้วยเลขที่ รหัสประจำตัว หรือชื่อเล่นที่ครูบันทึกไว้', { size: 'sm', color: '#4A5D76' })], foot: grid([['เมนู', 'เมนู']]) })), `ไม่พบ ${x[1]} ในห้องนี้`));
@@ -423,7 +443,7 @@ export function createApp(env = process.env) {
     }
     const due = room && ev.replyToken ? takeDue(room) : [];
     const messages = [...out, ...due.map(d => d.m)].slice(0, 5);
-    if (room && messages.length) messages[messages.length - 1].quickReply = { items: QR };
+    if (room && messages.length) { const q = QRfor(room, isT); if (q.length) messages[messages.length - 1].quickReply = { items: q }; }
     if (!messages.length || !ev.replyToken) return;
     try { try { await line(cfg.api + '/v2/bot/message/reply', { replyToken: ev.replyToken, messages }); } catch (e) { if (e.status !== 400) throw e; console.error('การ์ดไม่ผ่าน ส่งเป็นข้อความแทน:', e.message); await line(cfg.api + '/v2/bot/message/reply', { replyToken: ev.replyToken, messages: plain(messages) }); } due.forEach(d => sent(d.o, 'reply')); }
     catch (e) { due.forEach(d => run(`UPDATE outbox SET state='wait' WHERE id=?`, d.o.id)); console.error('ตอบกลับไม่สำเร็จ:', e.message); }
@@ -474,7 +494,7 @@ export function createApp(env = process.env) {
   const stuCookie = (req, k) => setCookie('stu', [k, ...(cookies(req).stu || '').split('.').filter(x => x && x !== k)].slice(0, 10).join('.'), 180 * 86400);
   const aIn = b => { const due = String(b.due || '') + ':00'; if (!/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d:00$/.test(due) || !isDate(due.slice(0, 10))) bad('กำหนดส่งไม่ถูกต้อง'); const max = Number(b.max); if (!(max >= 0 && max <= 1000)) bad('คะแนนเต็มต้องอยู่ระหว่าง 0 ถึง 1000'); return [str(b.title, 120, 'ชื่องาน'), str(b.detail, 3000, 'รายละเอียด', false), due, max, b.late_ok === false ? 0 : 1]; };
   const login = (t, res) => { const s = rnd(32); run('INSERT INTO sessions VALUES(?,?,?)', sha(s), t.id, ms() + 30 * 864e5); res.setHeader('set-cookie', setCookie('sid', s, 30 * 86400)); return pub(t); };
-  const pub = t => ({ name: t.name, email: t.email, school: t.school || '', lang: t.lang || 'th', avatar: t.avatar ? '/avatar/' + t.avatar : null, created: t.created, owner: !!t.owner, paid_until: t.paid_until, active: active(t), line: !!(cfg.token && cfg.secret), oa: cfg.oa, base: cfg.base, google: !!(cfg.gId && cfg.gSecret), drive: t.g_refresh ? { email: t.g_email, ok: !!t.g_ok, root: one(`SELECT fid FROM gfolders WHERE teacher_id=? AND k='root'`, t.id)?.fid || null } : null });
+  const pub = t => ({ lineMe: !!t.line_uid, name: t.name, email: t.email, school: t.school || '', lang: t.lang || 'th', avatar: t.avatar ? '/avatar/' + t.avatar : null, created: t.created, owner: !!t.owner, paid_until: t.paid_until, active: active(t), line: !!(cfg.token && cfg.secret), oa: cfg.oa, base: cfg.base, google: !!(cfg.gId && cfg.gSecret), drive: t.g_refresh ? { email: t.g_email, ok: !!t.g_ok, root: one(`SELECT fid FROM gfolders WHERE teacher_id=? AND k='root'`, t.id)?.fid || null } : null });
   const qrTok = (s, step) => crypto.createHmac('sha256', s).update(String(step)).digest('hex').slice(0, 16), step = () => Math.floor(ms() / 1e4);
 
   const R = []; const on = (m, p, f, o = {}) => R.push({ m, re: new RegExp('^' + p.replace(/:n/g, '(\\d+)').replace(/:k/g, '([\\w-]+)') + '$'), f, ...o });
@@ -489,12 +509,14 @@ export function createApp(env = process.env) {
   on('GET', '/api/config', () => ({ invite: signupMode() === 'invite', closed: signupMode() === 'closed', trial: trialDays() }));
   const T = { t: 1 }, W = { t: 1, w: 1 };
   on('GET', '/api/me', ({ t }) => pub(t), T);
+  on('POST', '/api/me/line', ({ t }) => { let c; do c = code6(); while (one('SELECT 1 FROM teachers WHERE line_code=?', c)); run('UPDATE teachers SET line_code=? WHERE id=?', c, t.id); return { code: c, oa: cfg.oa }; }, T);
+  on('DELETE', '/api/me/line', ({ t }) => { run('UPDATE teachers SET line_uid=NULL,line_code=NULL WHERE id=?', t.id); return {}; }, T);
   on('POST', '/api/password', async ({ t, b, req }) => { if (!await check(String(b.old || '').slice(0, 200), t.pw)) bad('รหัสผ่านเดิมไม่ถูกต้อง'); if (String(b.password || '').length < 8 || b.password.length > 200) bad('รหัสผ่านต้องยาวอย่างน้อย 8 ตัว'); run('UPDATE teachers SET pw=? WHERE id=?', await hash(b.password), t.id); run('DELETE FROM sessions WHERE teacher_id=? AND h<>?', t.id, sha(cookies(req).sid)); return {}; }, T);
   on('GET', '/api/rooms', ({ t }) => all(`SELECT r.id,r.name,r.subject,r.color,r.archived,r.key,(SELECT count(*) FROM posts WHERE room_id=r.id) posts,r.group_id IS NOT NULL linked,(SELECT count(*) FROM students WHERE room_id=r.id) n,(SELECT count(*) FROM assignments WHERE room_id=r.id) a,(SELECT count(*) FROM subs b JOIN assignments x ON x.id=b.assignment_id WHERE x.room_id=r.id AND b.status='sent') w FROM rooms r WHERE teacher_id=? ORDER BY r.archived, r.id`, t.id), T);
   on('POST', '/api/rooms', ({ t, b }) => tx(() => { const id = Number(run('INSERT INTO rooms(teacher_id,name,link_code,join_code,key) VALUES(?,?,?,?,?)', t.id, str(b.name, 60, 'ชื่อห้อง'), code6(), code6(), rnd(12)).lastInsertRowid); importStudents(id, b.students || []); return { id }; }), W);
   on('GET', '/api/rooms/:n', ({ t, p }) => {
     const r = myRoom(t, p[0]);
-    return { ...r, group_id: undefined, linked: !!r.group_id, students: all('SELECT id,no,name,code,key FROM students WHERE room_id=? ORDER BY no', r.id),
+    return { ...r, group_id: undefined, linked: !!r.group_id, bot_cmds: roomCmds(r), cmd_all: CMDS, students: all('SELECT id,no,name,code,key FROM students WHERE room_id=? ORDER BY no', r.id),
       topics: all('SELECT id,name FROM topics WHERE room_id=? ORDER BY name', r.id),
       posts: all('SELECT * FROM posts WHERE room_id=? ORDER BY pinned DESC, id DESC', r.id).map(x => ({ ...x, materials: all('SELECT id,kind,url,name,mime,size,drive_link FROM materials WHERE post_id=?', x.id) })),
       assignments: all('SELECT * FROM assignments WHERE room_id=? ORDER BY due DESC', r.id).map(a => ({ ...a, who: a.assign_all === 0 ? all('SELECT student_id FROM assignees WHERE assignment_id=?', a.id).map(x => x.student_id) : null, materials: all('SELECT id,kind,url,name,mime,size,drive_link FROM materials WHERE assignment_id=?', a.id), folder: one(`SELECT fid FROM gfolders WHERE teacher_id=? AND k=?`, t.id, 'a' + a.id)?.fid || null, text: remindText(r, a), news: newText(a, r) })),
@@ -504,7 +526,7 @@ export function createApp(env = process.env) {
   }, T);
   on('PATCH', '/api/rooms/:n', ({ t, p, b }) => {
     const r = myRoom(t, p[0]), n = { ...r };
-    if ('name' in b) n.name = str(b.name, 60, 'ชื่อห้อง'); if ('subject' in b) run('UPDATE rooms SET subject=? WHERE id=?', str(b.subject, 80, 'ชื่อวิชา', false), r.id); if ('color' in b) { const c = Number(b.color); if (!(Number.isInteger(c) && c >= 0 && c < 12)) bad('สีไม่ถูกต้อง'); run('UPDATE rooms SET color=? WHERE id=?', c, r.id); } if ('archived' in b) run('UPDATE rooms SET archived=? WHERE id=?', b.archived ? 1 : 0, r.id); for (const k of ['game_on', 'mood_on', 'rank_show', 'chat_on', 'world_on', 'kudos_on']) if (k in b) run(`UPDATE rooms SET ${k}=? WHERE id=?`, b[k] ? 1 : 0, r.id); if (['chat_on', 'world_on', 'kudos_on', 'game_on', 'name', 'subject', 'color'].some(k => k in b)) queueMicrotask(() => liveCfg(r.id)); if (['free', 'auto', 'push'].includes(b.mode)) n.mode = b.mode; if (['no', 'name', 'n'].includes(b.who)) n.who = b.who; if ([0, 1, 2].includes(Number(b.tone))) n.tone = Number(b.tone);
+    if ('name' in b) n.name = str(b.name, 60, 'ชื่อห้อง'); if ('subject' in b) run('UPDATE rooms SET subject=? WHERE id=?', str(b.subject, 80, 'ชื่อวิชา', false), r.id); if ('color' in b) { const c = Number(b.color); if (!(Number.isInteger(c) && c >= 0 && c < 12)) bad('สีไม่ถูกต้อง'); run('UPDATE rooms SET color=? WHERE id=?', c, r.id); } if ('archived' in b) run('UPDATE rooms SET archived=? WHERE id=?', b.archived ? 1 : 0, r.id); if ('layout' in b) run('UPDATE rooms SET layout=? WHERE id=?', LAYOUTS.includes(b.layout) ? b.layout : bad('รูปแบบโต๊ะไม่ถูกต้อง'), r.id); if ('theme' in b) { const [th, am = 'none'] = String(b.theme).split(':'); if (!THEMES.includes(th) || !AMB.includes(am)) bad('บรรยากาศไม่ถูกต้อง'); run('UPDATE rooms SET theme=? WHERE id=?', th + ':' + am, r.id); } if ('decor' in b) run('UPDATE rooms SET decor=? WHERE id=?', JSON.stringify((Array.isArray(b.decor) ? b.decor : []).filter(x => DECOR.includes(x))), r.id); if ('bot_cmds' in b) run('UPDATE rooms SET bot_cmds=? WHERE id=?', JSON.stringify((Array.isArray(b.bot_cmds) ? b.bot_cmds : []).filter(x => CMDS.includes(x))), r.id); for (const k of ['game_on', 'mood_on', 'rank_show', 'chat_on', 'world_on', 'kudos_on']) if (k in b) run(`UPDATE rooms SET ${k}=? WHERE id=?`, b[k] ? 1 : 0, r.id); if (['chat_on', 'world_on', 'kudos_on', 'game_on', 'name', 'subject', 'color', 'layout', 'theme', 'decor'].some(k => k in b)) queueMicrotask(() => liveCfg(r.id)); if (['free', 'auto', 'push'].includes(b.mode)) n.mode = b.mode; if (['no', 'name', 'n'].includes(b.who)) n.who = b.who; if ([0, 1, 2].includes(Number(b.tone))) n.tone = Number(b.tone);
     if (/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time || '')) n.time = b.time; if (Array.isArray(b.days)) n.days = [...new Set(b.days.map(Number))].filter(d => [-3, -1, 0, 1, 2, 3].includes(d)).join(',');
     tx(() => { if ('notify_sent' in b) n.notify_sent = b.notify_sent ? 1 : 0; if ('notify_done' in b) n.notify_done = b.notify_done ? 1 : 0; run('UPDATE rooms SET name=?,mode=?,who=?,tone=?,time=?,days=?,notify_sent=?,notify_done=? WHERE id=?', n.name, n.mode, n.who, n.tone, n.time, n.days, n.notify_sent, n.notify_done, r.id); if (n.mode === 'free') run(`UPDATE outbox SET push_at=NULL,dm=0 WHERE room_id=? AND state='wait'`, r.id); all('SELECT * FROM assignments WHERE room_id=?', r.id).forEach(a => schedule(n, a)); }); return {};
   }, W);
@@ -761,6 +783,35 @@ export function createApp(env = process.env) {
   const page = (res, f) => { const p = path.join(DIR, 'public', f); res.writeHead(200, { 'content-type': mime[f.split('.').pop()], 'cache-control': /\.(png|jpg|webp)$/.test(f) ? 'public, max-age=86400' : 'no-cache' }); res.end(fs.readFileSync(p)); };
   const pages = { '/': 'index.html', '/app': 'app.html', '/privacy': 'privacy.html', '/terms': 'terms.html', '/s': 'student.html', '/student': 'student.html', '/world': 'world.html' }, assets = new Set(fs.readdirSync(path.join(DIR, 'public'), { recursive: true }).map(f => f.split(path.sep).join('/')).filter(f => /\.(js|css|png|jpg|webp|webmanifest)$/.test(f)));
 
+  // ---------- พรีวิวลิงก์ผลงาน (ดึงภาพปกของหน้าเว็บ แบบปลอดภัย ไม่เข้าเครือข่ายภายใน) ----------
+  const privIp = ip => { if (net.isIPv4(ip)) { const [a, b] = ip.split('.').map(Number); return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224; }
+    const x = ip.toLowerCase(); return x === '::1' || x === '::' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80') || (x.startsWith('::ffff:') && privIp(x.slice(7))); };
+  const safeLookup = (host, opt, cb) => dns.lookup(host, { all: true }, (e, list) => { if (e) return cb(e); if (!env.PREVIEW_ALLOW_PRIVATE && list.some(a => privIp(a.address))) return cb(Object.assign(new Error('blocked'), { code: 'EBLOCKED' })); const a = list[0]; opt?.all ? cb(null, list) : cb(null, a.address, a.family); });
+  const safeGet = (u, max, hops = 4) => new Promise((ok, no) => { let url; try { url = new URL(u); } catch { return no(new Error('bad url')); } if (!/^https?:$/.test(url.protocol) || (url.port && !['80', '443'].includes(url.port) && !env.PREVIEW_ALLOW_PRIVATE)) return no(new Error('bad url'));
+    const rq = (url.protocol === 'https:' ? https : http).get(url, { lookup: safeLookup, timeout: 6000, headers: { 'user-agent': 'Mozilla/5.0 (compatible; KhamsaedPreview/1.0; +https://khamsaed.app)', accept: 'text/html,image/*;q=0.9,*/*;q=0.5', 'accept-language': 'th,en;q=0.8' } }, r => {
+      if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) { r.resume(); return hops ? safeGet(new URL(r.headers.location, url).href, max, hops - 1).then(ok, no) : no(new Error('redirects')); }
+      if (r.statusCode !== 200) { r.resume(); return no(new Error('status ' + r.statusCode)); } const parts = []; let n = 0;
+      r.on('data', c => { n += c.length; if (n > max) { r.destroy(); if (/text\/html/.test(r.headers['content-type'] || '')) ok({ type: r.headers['content-type'], body: Buffer.concat(parts), url: url.href }); else no(new Error('too big')); } else parts.push(c); }); r.on('end', () => ok({ type: r.headers['content-type'] || '', body: Buffer.concat(parts), url: url.href })); r.on('error', no); });
+    rq.on('timeout', () => rq.destroy(new Error('timeout'))); rq.on('error', no); });
+  const ent = s => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).trim();
+  const metaOf = (h, k) => { for (const re of [new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']+)`, 'i'), new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${k}["']`, 'i')]) { const m = h.match(re); if (m) return ent(m[1]); } return ''; };
+  const driveId = u => (u.match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|document\/d\/|presentation\/d\/|spreadsheets\/d\/|drawings\/d\/|forms\/d\/(?:e\/)?|open\?id=)([\w-]{20,})/) || [])[1];
+  const ytOf = u => (u.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/) || [])[1];
+  const preview = async u => { const c = one('SELECT * FROM previews WHERE url=?', u); if (c && c.at > ms() - 7 * 864e5) return c;
+    let host = ''; try { host = new URL(u).hostname.replace(/^www\./, ''); } catch { bad('ลิงก์ไม่ถูกต้อง'); } let o = { url: u, title: '', image: '', site: host, ok: 0, at: ms() };
+    const yt = ytOf(u), did = driveId(u);
+    if (yt) o = { ...o, image: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`, site: 'YouTube', ok: 1 };
+    else if (did) o = { ...o, image: `https://drive.google.com/thumbnail?id=${did}&sz=w640`, site: /docs\.google\.com\/document/.test(u) ? 'Google Docs' : /presentation/.test(u) ? 'Google Slides' : /spreadsheets/.test(u) ? 'Google Sheets' : /forms/.test(u) ? 'Google Forms' : 'Google Drive', ok: 1 };
+    if (!yt) try { const r = await safeGet(u, 600 * 1024);
+      if (/^image\//.test(r.type)) o = { ...o, image: r.url, ok: 1 };
+      else if (/html/.test(r.type)) { const h = r.body.toString('utf8'), img = metaOf(h, 'og:image') || metaOf(h, 'twitter:image') || metaOf(h, 'og:image:url'); o.title = (metaOf(h, 'og:title') || ent((h.match(/<title[^>]*>([^<]{1,300})/i) || [])[1])).slice(0, 200); o.site = (metaOf(h, 'og:site_name') || o.site).slice(0, 80); if (img && !did) { try { o.image = new URL(img, r.url).href; } catch {} } o.ok = 1; }
+    } catch {}
+    run('INSERT INTO previews(url,title,image,site,ok,at) VALUES(?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET title=excluded.title,image=excluded.image,site=excluded.site,ok=excluded.ok,at=excluded.at', o.url, o.title, o.image, o.site, o.ok, o.at); return o; };
+  on('GET', '/api/preview', async ({ t, url }) => { const u = String(url.searchParams.get('u') || '').slice(0, 1500); if (!/^https?:\/\//i.test(u)) bad('ลิงก์ไม่ถูกต้อง'); limit('pv' + t.id, 300, 36e5); const o = await preview(u);
+    return { title: o.title, site: o.site, img: o.image ? '/api/pimg?u=' + encodeURIComponent(o.url) : null }; }, T);
+  on('GET', '/api/pimg', async ({ t, url, res }) => { const o = one('SELECT * FROM previews WHERE url=?', String(url.searchParams.get('u') || '')); if (!o?.image) bad('ไม่พบภาพ', 404); limit('pi' + t.id, 600, 36e5);
+    let r; try { r = await safeGet(o.image, 4 * MB); } catch { bad('โหลดภาพไม่ได้', 404); } if (!/^image\/(png|jpe?g|gif|webp|avif)/.test(r.type)) bad('ไม่ใช่รูปภาพ', 404);
+    res.writeHead(200, { 'content-type': r.type.split(';')[0], 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' }); res.end(r.body); }, T);
   // ---------- แรงจูงใจ: ทฤษฎีการเสริมแรงของสกินเนอร์ + ลำดับขั้นความต้องการของมาสโลว์ ----------
   const PRAISE = ['effort', 'kind', 'idea', 'grow', 'focus', 'brave', 'team', 'neat', 'star'], KUDO = ['help', 'kind', 'smart', 'fun', 'team'], HELPK = ['basic', 'safe', 'study', 'talk'], GOALK = ['subs', 'kudos', 'mood', 'water'];
   const firstName = n => String(n || '').replace(/^(ด\.ช\.|ด\.ญ\.|นาย|นางสาว|เด็กชาย|เด็กหญิง)\s*/, '').split(/\s+/)[0] || String(n || '');
@@ -869,15 +920,18 @@ export function createApp(env = process.env) {
     /f+u+c+k+\w*|f\*+ck|sh[i1!]t+|b[i1!]tch\w*|a+s+s+h+o+l+e+|d[i1]ck|pussy|cunt|bastard|motherf\w*|\bwtf\b|\bstfu\b|\bfk\b|idiot|stupid|retard\w*|\bkys\b/gi];
   const PII = [/(https?:\/\/|www\.)\S+/gi, /\b[\w.+-]+@[\w-]+\.[\w.]+\b/g, /(\+?66|0)[\s-]?\d{1,2}[\s-]?\d{3}[\s-]?\d{3,4}/g, /(line\s*id|ไลน์ไอดี|ไอดีไลน์|แอดไลน์)\s*[:：]?\s*\S+/gi];
   const scrub = s => { let t = s, m = 0; for (const re of BAD) t = t.replace(re, x => { m = 1; return '*'.repeat([...x].length); }); for (const re of PII) t = t.replace(re, () => { m = 1; return '•••'; }); return { text: t, masked: m }; };
-  const live = new Map(), W3 = { x: 7.4, z: 5.4 };
+  const live = new Map(), W3 = { x: 16, z: 16 };
   const L = rid => { let x = live.get(rid); if (!x) live.set(rid, x = { conns: new Set(), ppl: new Map() }); return x; };
   const sse = (c, o) => { try { c.res.write(`data: ${JSON.stringify(o)}\n\n`); } catch {} };
   const cast = (rid, o, f) => { const x = live.get(rid); if (x) for (const c of x.conns) if (!f || f(c)) sse(c, o); };
   const castT = (rid, o) => cast(rid, o, c => c.teacher);
-  const wpub = p => ({ id: p.id, no: p.no, name: p.name, pet: p.pet, teacher: !!p.teacher, x: p.x, z: p.z, ry: p.ry, a: p.a, lv: p.lv });
+  const wpub = p => ({ look: p.look, id: p.id, no: p.no, name: p.name, pet: p.pet, teacher: !!p.teacher, x: p.x, z: p.z, ry: p.ry, a: p.a, lv: p.lv });
   const clamp = (v, m) => Math.max(-m, Math.min(m, Number(v) || 0));
   const chatOut = (c, full) => ({ id: c.id, who: c.who, sid: c.student_id ? 's' + c.student_id : 't', text: c.text, at: c.at, ...(full ? { raw: c.raw, masked: !!c.masked, hidden: !!c.hidden } : {}) });
-  const worldCfg = r => ({ chat_on: !!r.chat_on, kudos_on: !!r.kudos_on, world_on: !!r.world_on, game_on: !!r.game_on, name: r.name, subject: r.subject || '', color: r.color || 0, star: starOf(r), goal: goalOf(r.id), plant: plantOf(r.id), gold: r.game_on && r.gold_until > ms() ? { until: r.gold_until, x: r.gold_x || 2 } : null,
+  const worldCfg = r => ({ layout: LAYOUTS.includes(r.layout) ? r.layout : 'groups4', theme: THEMES.includes((r.theme || '').split(':')[0]) ? r.theme.split(':')[0] : 'bright', amb: AMB.includes((r.theme || '').split(':')[1]) ? r.theme.split(':')[1] : 'none', decor: decorOf(r),
+    roster: all('SELECT id,no,name FROM students WHERE room_id=? ORDER BY no', r.id).map(x => ['s' + x.id, x.no, firstName(x.name)]),
+    gallery: decorOf(r).includes('gallery') ? all(`SELECT f.id FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status='graded' AND f.mime LIKE 'image/%' ORDER BY f.id DESC LIMIT 8`, r.id).map(x => x.id) : [],
+    chat_on: !!r.chat_on, kudos_on: !!r.kudos_on, world_on: !!r.world_on, game_on: !!r.game_on, name: r.name, subject: r.subject || '', color: r.color || 0, star: starOf(r), goal: goalOf(r.id), plant: plantOf(r.id), gold: r.game_on && r.gold_until > ms() ? { until: r.gold_until, x: r.gold_x || 2 } : null,
     next: one('SELECT title,due FROM assignments WHERE room_id=? AND due>=? ORDER BY due LIMIT 1', r.id, now()) || null, teacher: one('SELECT name FROM teachers WHERE id=?', r.teacher_id)?.name || '' });
   const liveCfg = rid => { const x = live.get(rid); if (!x) return; const r = one('SELECT * FROM rooms WHERE id=?', rid); cast(rid, { t: 'cfg', cfg: worldCfg(r) }); if (!r.world_on) cast(rid, { t: 'closed' }, c => !c.teacher); };
   const mutedUntil = (rid, sid) => { const m = one('SELECT until FROM mutes WHERE room_id=? AND student_id=?', rid, sid); return m && m.until > ms() ? m.until : 0; };
@@ -890,7 +944,17 @@ export function createApp(env = process.env) {
     res.on('close', () => { x.conns.delete(c); if (--p.n <= 0) { x.ppl.delete(me.id); cast(r.id, { t: 'leave', id: me.id }); } if (!x.conns.size) live.delete(r.id); }); };
   const pulse = setInterval(() => { for (const [rid, x] of live) { const mv = [...x.ppl.values()].filter(p => p.moved); if (mv.length) { for (const p of mv) p.moved = 0; cast(rid, { t: 'pos', p: mv.map(p => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.ry.toFixed(2), p.a]) }); } } }, 120); pulse.unref?.();
   const keep = setInterval(() => { for (const x of live.values()) for (const c of x.conns) { try { c.res.write(': k\n\n'); } catch {} } }, 15000); keep.unref?.();
-  const EMO = ['wave', 'clap', 'heart', 'laugh', 'think', 'jump', 'dance', 'hand', 'wow', 'sleep'];
+  const EMO = ['wave', 'wai', 'bow', 'clap', 'cheer', 'thumbs', 'heart', 'laugh', 'think', 'hand', 'point', 'shrug', 'jump', 'dance', 'dance2', 'sad', 'cry', 'shy', 'wow', 'sleep', 'f_happy', 'f_laugh', 'f_love', 'f_wow', 'f_sad', 'f_wink', 'f_sleepy', 'f_angry', 'f_shy', 'f_think'];
+  // ตัวละครในห้อง 3D: เพศเริ่มต้นตามคำนำหน้าชื่อ นักเรียนเปลี่ยนเองได้ทุกอย่าง (เคารพความหลากหลายทางเพศ)
+  const LOOK = { g: ['m', 'f', 'x'], top: ['uni', 'pe', 'scout', 'hoodie', 'tee'], bot: ['shorts', 'pants', 'skirt'], acc: ['none', 'glasses', 'cap', 'band', 'bow', 'flower', 'cat', 'phones', 'crown'] }, ACC_LV = { flower: 2, cat: 3, phones: 4, crown: 5 };
+  const sexOf = n => /^\s*(ด\.?ช\.?|เด็กชาย|นาย|mr\.?|master)\s*/i.test(n || '') ? 'm' : /^\s*(ด\.?ญ\.?|เด็กหญิง|นางสาว|น\.ส\.|นาง|miss|mrs\.?|ms\.?)\s*/i.test(n || '') ? 'f' : 'x';
+  const lookDef = (name, seed) => { const g = sexOf(name); return { g, sk: seed % 5, hr: g === 'm' ? [0, 1, 6][seed % 3] : g === 'f' ? [2, 3, 4, 5][seed % 4] : [1, 7][seed % 2], hc: [0, 0, 1, 2][seed % 4], top: 'uni', tc: seed % 8, bot: g === 'm' ? 'shorts' : g === 'f' ? 'skirt' : 'pants', acc: 'none' }; };
+  const lookOf = (raw, name, seed) => { const d = lookDef(name, seed); try { const o = JSON.parse(raw || 'null'); return o ? { ...d, ...o } : d; } catch { return d; } };
+  const lookIn = (b, lv, teacher) => { const n = (v, hi) => Number.isInteger(+v) && +v >= 0 && +v <= hi ? +v : bad('ค่าการแต่งตัวไม่ถูกต้อง'), pick = (v, l) => l.includes(v) ? v : bad('ค่าการแต่งตัวไม่ถูกต้อง');
+    const o = { g: pick(b.g, LOOK.g), sk: n(b.sk, 4), hr: n(b.hr, 7), hc: n(b.hc, 6), top: pick(b.top, LOOK.top), tc: n(b.tc, 7), bot: pick(b.bot, LOOK.bot), acc: pick(b.acc || 'none', LOOK.acc) };
+    if (!teacher && ACC_LV[o.acc] > lv) bad(`ปลดล็อกเมื่อถึงเลเวล ${ACC_LV[o.acc]}`); return o; };
+  const LAYOUTS = ['rows', 'pairs', 'groups4', 'groups6', 'ushape', 'horseshoe', 'square', 'conference', 'facing', 'chevron', 'circle'], THEMES = ['bright', 'calm', 'nature', 'focus', 'creative'], DECOR = ['rules', 'mindset', 'gallery', 'calm', 'reading', 'plants'], AMB = ['none', 'rain', 'birds', 'lofi'];
+  const decorOf = r => { try { const d = JSON.parse(r.decor || 'null'); return Array.isArray(d) ? d.filter(x => DECOR.includes(x)) : ['rules', 'mindset', 'calm', 'reading', 'plants']; } catch { return ['rules', 'mindset', 'calm', 'reading', 'plants']; } };
   const doMove = (rid, id, b) => { const p = live.get(rid)?.ppl.get(id); if (!p) bad('ยังไม่ได้เข้าห้อง', 409); p.x = clamp(b.x, W3.x); p.z = clamp(b.z, W3.z); p.ry = Number(b.ry) % (Math.PI * 2) || 0; p.a = ['idle', 'walk', 'run', 'sit'].includes(b.a) ? b.a : 'idle'; p.moved = 1; return {}; };
   const doAct = (rid, id, b) => { if (!live.get(rid)?.ppl.get(id)) bad('ยังไม่ได้เข้าห้อง', 409);
     if (b.o === 'emote') { if (!EMO.includes(b.e)) bad('ไม่รู้จักท่านี้'); cast(rid, { t: 'emote', id, e: b.e }); }
@@ -901,7 +965,13 @@ export function createApp(env = process.env) {
     cast(r.id, { t: 'chat', m: chatOut(one('SELECT * FROM chat WHERE id=?', id)) }); return { id, masked: !!c.masked }; };
   const wStu = k => { const s = byKey(k), r = roomOf(s); if (!r.world_on) bad('ครูปิดห้องเรียนโลกเสมือนไว้', 403); return { s, r, id: 's' + s.id }; };
   on('GET', '/api/w/:k/stream', ({ p, res }) => { const { s, r, id } = wStu(p[0]); limit('ws' + s.id, 40, 6e4);
-    stream(res, r, { id, sid: s.id, no: s.no, name: firstName(s.name), pet: s.pet, lv: levelOf(purse(s.id).earned) }, { moods: moodsFor(s), muted: mutedUntil(r.id, s.id), mine: { no: s.no, name: firstName(s.name), mood: one('SELECT mood,vis FROM moods WHERE student_id=? AND date=?', s.id, today()) || null } }); });
+    stream(res, r, { id, sid: s.id, no: s.no, name: firstName(s.name), pet: s.pet, lv: levelOf(purse(s.id).earned), look: lookOf(s.look, s.name, s.no * 7 + 3) }, { moods: moodsFor(s), muted: mutedUntil(r.id, s.id), mine: { no: s.no, name: firstName(s.name), mood: one('SELECT mood,vis FROM moods WHERE student_id=? AND date=?', s.id, today()) || null } }); });
+  const setLook = (rid, id, look) => { const p = live.get(rid)?.ppl.get(id); if (p) p.look = look; cast(rid, { t: 'look', id, look }); return { look }; };
+  on('POST', '/api/w/:k/look', ({ p, b }) => { const { s, r, id } = wStu(p[0]); limit('lk' + s.id, 30, 36e5); const look = lookIn(b, levelOf(purse(s.id).earned), false); run('UPDATE students SET look=? WHERE id=?', JSON.stringify(look), s.id); return setLook(r.id, id, look); });
+  on('POST', '/api/rooms/:n/w/look', ({ t, p, b }) => { const r = myRoom(t, p[0]), look = lookIn(b, 99, true); run('UPDATE teachers SET look=? WHERE id=?', JSON.stringify(look), t.id); return setLook(r.id, 't', look); }, T);
+  on('GET', '/api/w/:k/gimg/:n', ({ p, res }) => { const { r } = wStu(p[0]); if (!decorOf(r).includes('gallery')) bad('ไม่พบภาพ', 404);
+    const f = one(`SELECT f.*,r.teacher_id FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id JOIN rooms r ON r.id=a.room_id WHERE f.id=? AND a.room_id=? AND b.status='graded' AND f.mime LIKE 'image/%'`, Number(p[1]), r.id) || bad('ไม่พบภาพ', 404);
+    return f.drive_id ? gSend(res, one('SELECT * FROM teachers WHERE id=?', f.teacher_id), f) : send(res, f); });
   on('POST', '/api/w/:k/move', ({ p, b }) => { const { r, id } = wStu(p[0]); return doMove(r.id, id, b); });
   on('POST', '/api/w/:k/act', ({ p, b }) => { const { s, r, id } = wStu(p[0]); limit('wa' + s.id, 40, 1e4); return doAct(r.id, id, b); });
   on('POST', '/api/w/:k/chat', ({ p, b }) => { const { s, r } = wStu(p[0]); if (!r.chat_on) bad('ครูปิดแชตอยู่ตอนนี้', 403); const mu = mutedUntil(r.id, s.id); if (mu) bad('ครูพักการแชตของเธอไว้ชั่วคราว', 403); limit('wc' + s.id, 1, 1500); limit('wm' + s.id, 20, 6e4); return postChat(r, `${s.no}. ${firstName(s.name)}`, s.id, b.text); });
@@ -909,7 +979,7 @@ export function createApp(env = process.env) {
     run('INSERT OR IGNORE INTO reports(chat_id,by_id,reason,at) VALUES(?,?,?,?)', c.id, s.id, str(b.reason, 100, 'เหตุผล', false) || null, now()); castT(r.id, { t: 'report', id: c.id }); return {}; });
   // ครูในโลกเสมือน
   on('GET', '/api/rooms/:n/w/stream', ({ t, p, res }) => { const r = myRoom(t, p[0]);
-    stream(res, r, { id: 't', teacher: 1, no: 0, name: t.name, pet: 'teacher', lv: 0 }, { moods: all(`SELECT x.id,x.no,x.name,m.mood,m.vis FROM moods m JOIN students x ON x.id=m.student_id WHERE x.room_id=? AND m.date=?`, r.id, today()).map(m => ({ id: 's' + m.id, no: m.no, name: firstName(m.name), mood: m.mood, vis: m.vis })), muted: 0, mine: { teacher: true, name: t.name } }); }, T);
+    stream(res, r, { id: 't', teacher: 1, no: 0, name: t.name, pet: 'teacher', lv: 0, look: lookOf(t.look, t.name.replace(/^ครู\s*/, ''), 3) }, { moods: all(`SELECT x.id,x.no,x.name,m.mood,m.vis FROM moods m JOIN students x ON x.id=m.student_id WHERE x.room_id=? AND m.date=?`, r.id, today()).map(m => ({ id: 's' + m.id, no: m.no, name: firstName(m.name), mood: m.mood, vis: m.vis })), muted: 0, mine: { teacher: true, name: t.name } }); }, T);
   on('POST', '/api/rooms/:n/w/move', ({ t, p, b }) => doMove(myRoom(t, p[0]).id, 't', b), T);
   on('POST', '/api/rooms/:n/w/act', ({ t, p, b }) => doAct(myRoom(t, p[0]).id, 't', b), T);
   on('POST', '/api/rooms/:n/w/chat', ({ t, p, b }) => postChat(myRoom(t, p[0]), /^(ครู|อาจารย์)/.test(t.name) ? t.name : 'ครู' + t.name, null, b.text), T);
@@ -930,7 +1000,7 @@ export function createApp(env = process.env) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x'), P = url.pathname;
     res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer'); res.setHeader('x-frame-options', 'DENY');
-    res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; frame-src 'self' https://www.youtube-nocookie.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
     try {
       if (P === '/healthz') return res.end('ok');
       if (P === '/webhook' && req.method === 'POST') {

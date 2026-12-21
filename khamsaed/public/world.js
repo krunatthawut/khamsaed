@@ -1,10 +1,10 @@
-// น้องคำแสด · ห้องเรียน 3D: เดิน คุย อีโมต และใช้สิ่งของในห้องร่วมกับเพื่อนแบบเรียลไทม์ (three.js + Server-Sent Events)
+// น้องคำแสด · ห้องเรียน 3D: เดิน คุย แสดงท่าทางและสีหน้า แต่งตัวละคร และใช้ห้องเรียนร่วมกันแบบเรียลไทม์ (three.js + Server-Sent Events)
 import * as THREE from '/vendor/three.module.min.js';
 
 const $ = s => document.querySelector(s), T = s => window.I18N?.t(s) ?? s;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const Q = new URLSearchParams(location.search), KEY = Q.get('k'), ROOM = Q.get('room'), TEACH = !KEY && !!ROOM;
-const GM = window.Game;
+const GM = window.Game, LY = window.Layout;
 const tname = n => /^(ครู|อาจารย์)/.test(n || '') ? n : T('ครู') + (n || '');
 if (!KEY && !ROOM) location.replace('/s');
 const base = TEACH ? `/api/rooms/${encodeURIComponent(ROOM)}/w` : `/api/w/${encodeURIComponent(KEY)}`;
@@ -15,257 +15,462 @@ $('#back').href = TEACH ? `/app#/r/${ROOM}/world` : `/s#/c/${KEY}`;
 if (TEACH) { document.body.classList.add('teach'); $('#tbar').hidden = false; $('#tMod').href = `/app#/r/${ROOM}/world`; }
 const touch = matchMedia('(pointer:coarse)').matches; if (touch) document.body.classList.add('touch');
 
-// ---------- เสียง (สังเคราะห์ ไม่ต้องโหลดไฟล์) ----------
+// ---------- เสียง (สังเคราะห์ ไม่ต้องโหลดไฟล์) และเสียงบรรยากาศ ----------
 let AC = null, soundOn = true; try { soundOn = localStorage.getItem('ks_snd') !== '0'; } catch {}
 const ac = () => { if (!AC) try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} if (AC?.state === 'suspended') AC.resume(); return AC; };
-const tone = (f, d = .25, type = 'sine', v = .18, at = 0) => { if (!soundOn) return; const a = ac(); if (!a) return; const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + .02); };
+const tone = (f, d = .25, type = 'sine', v = .18, at = 0, dest) => { if (!soundOn) return; const a = ac(); if (!a) return; const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(dest || a.destination); o.start(t); o.stop(t + d + .02); };
 const SFX = { pop: () => { tone(660, .08, 'sine', .12); tone(990, .1, 'sine', .08, .05); }, bell: () => { tone(1318, 1.6, 'sine', .2); tone(2637, 1.1, 'sine', .07); tone(1760, 1.3, 'sine', .05, .01); },
   heart: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, .3, 'triangle', .1, i * .07)), star: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, .35, 'sine', .1, i * .06)),
   note: k => tone([262, 294, 330, 349, 392, 440, 494, 523][k] || 262, .9, 'triangle', .2), click: () => tone(1200, .04, 'square', .05), water: () => [400, 300, 500].forEach((f, i) => tone(f, .12, 'sine', .08, i * .08)) };
+let amb = { kind: 'none', nodes: [], timer: 0 };
+const ambStop = () => { amb.nodes.forEach(n => { try { n.stop?.(); n.disconnect(); } catch {} }); amb.nodes = []; clearInterval(amb.timer); };
+const ambStart = kind => { ambStop(); amb.kind = kind; if (!soundOn || kind === 'none') return; const a = ac(); if (!a) return; const out = a.createGain(); out.gain.value = .5; out.connect(a.destination); amb.nodes.push(out);
+  if (kind === 'rain') { const len = a.sampleRate * 2, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; const src = a.createBufferSource(); src.buffer = buf; src.loop = true; const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; const g = a.createGain(); g.gain.value = .05; src.connect(f).connect(g).connect(out); src.start(); amb.nodes.push(src, f, g);
+    amb.timer = setInterval(() => tone(1800 + Math.random() * 1500, .05, 'sine', .012, 0, out), 180); }
+  else if (kind === 'birds') amb.timer = setInterval(() => { if (Math.random() < .5) return; const b = 2000 + Math.random() * 1500; for (let i = 0; i < 2 + Math.random() * 4; i++) tone(b + Math.random() * 600, .09, 'sine', .025, i * .11, out); }, 900);
+  else if (kind === 'lofi') { const ch = [[262, 330, 392, 494], [220, 262, 330, 392], [175, 220, 262, 330], [196, 247, 294, 349]]; let i = 0; const play = () => { ch[i++ % 4].forEach(f => tone(f, 3.6, 'triangle', .018, 0, out)); tone(ch[(i + 3) % 4][0] / 2, 1.2, 'sine', .03, 0, out); }; play(); amb.timer = setInterval(play, 3600); } };
 const setSnd = () => { $('#snd').textContent = soundOn ? '🔊' : '🔇'; $('#snd').setAttribute('aria-pressed', soundOn); };
-$('#snd').onclick = () => { soundOn = !soundOn; try { localStorage.setItem('ks_snd', soundOn ? '1' : '0'); } catch {} setSnd(); if (soundOn) SFX.pop(); }; setSnd();
+$('#snd').onclick = () => { soundOn = !soundOn; try { localStorage.setItem('ks_snd', soundOn ? '1' : '0'); } catch {} setSnd(); if (soundOn) { SFX.pop(); ambStart(CFG.amb || 'none'); } else ambStop(); }; setSnd();
 $('#fs').onclick = () => { const d = document; if (d.fullscreenElement) d.exitFullscreen?.(); else d.documentElement.requestFullscreen?.().catch(() => {}); };
 
-// ---------- ฉาก ----------
+// ---------- ตัวเรนเดอร์และแสง ----------
 const cv = $('#c'); let R;
 const fail = (t, back = true) => { $('#load').innerHTML = `<div class="lk"><img src="/m/full.webp" alt="" width="110" style="animation:none"><b>${esc(T(t))}</b>${back ? `<a class="btn go" href="${$('#back').href}">${esc(T('กลับไปหน้าห้องเรียน'))}</a>` : ''}</div>`; $('#load').classList.remove('out'); };
 try { R = new THREE.WebGLRenderer({ canvas: cv, antialias: !touch || devicePixelRatio < 2, powerPreference: 'high-performance' }); } catch { fail('อุปกรณ์นี้ยังเปิดภาพ 3D ไม่ได้ ลองเปิดด้วย Chrome หรือ Safari รุ่นใหม่'); throw Error('webgl'); }
-R.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2)); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.15;
+R.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2)); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.12;
 R.shadowMap.enabled = !touch; R.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#d7f0ff');
-const cam = new THREE.PerspectiveCamera(55, 1, .1, 80);
+const cam = new THREE.PerspectiveCamera(55, 1, .1, 120);
 const hemi = new THREE.HemisphereLight('#ffffff', '#c5dcf0', 1.55); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff4e0', 2.1); sun.position.set(-9, 11, 4); sun.castShadow = !touch; Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 9, bottom: -9, near: 1, far: 30 }); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006; scene.add(sun);
+const sun = new THREE.DirectionalLight('#fff4e0', 2.1); sun.castShadow = !touch; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006; scene.add(sun, sun.target);
 const fill = new THREE.AmbientLight('#e6f4ff', .35); scene.add(fill);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshBasicMaterial({ color: '#bfe3f7' })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.02; scene.add(ground);
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .72, metalness: 0, ...o });
-const box = (w, h, d, mat, x = 0, y = 0, z = 0, p = scene) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; p.add(m); return m; };
-const ctex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = R.capabilities.getMaxAnisotropy?.() > 4 ? 4 : 1; t.userData = { c, g, w, h }; return t; };
+const box = (w, h, d, mat, x = 0, y = 0, z = 0, p) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; (p || RG).add(m); return m; };
+const ctex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData = { c, g, w, h }; return t; };
 const redraw = (t, draw) => { const { g, w, h } = t.userData; g.clearRect(0, 0, w, h); draw(g, w, h); t.needsUpdate = true; };
 const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); };
-const FONT = '"Prompt","IBM Plex Sans Thai",sans-serif';
-const wrap = (g, s, max) => { const out = []; let line = ''; for (const ch of Array.from(s)) { if (g.measureText(line + ch).width > max && line) { out.push(line); line = ch; } else line += ch; } if (line) out.push(line); return out; };
-const W = 16, D = 12, H = 4, BX = 7.4, BZ = 5.4;
-// พื้นไม้
-const wood = ctex(1024, 1024, (g, w, h) => { const cols = ['#d9b384', '#d2a977', '#ddb98c', '#cfa472', '#d6ae7f']; for (let y = 0; y < 16; y++) { let x = -((y * 137) % 300); while (x < w) { const l = 220 + ((x * 7 + y * 31) % 180); g.fillStyle = cols[(y * 3 + Math.abs(x)) % 5]; g.fillRect(x, y * 64, l, 64); g.fillStyle = 'rgba(120,80,40,.18)'; g.fillRect(x, y * 64, 2, 64); x += l; } g.fillStyle = 'rgba(120,80,40,.22)'; g.fillRect(0, y * 64, w, 2); }
-  g.globalAlpha = .07; for (let i = 0; i < 400; i++) { g.fillStyle = i % 2 ? '#7a4f22' : '#fff'; g.fillRect((i * 97) % w, (i * 53) % h, 60 + (i % 40), 1); } });
-wood.wrapS = wood.wrapT = THREE.RepeatWrapping; wood.repeat.set(3, 2.2);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), M('#ffffff', { map: wood, roughness: .55 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.userData.floor = 1; scene.add(floor);
-// ผนัง เพดาน บัวเชิงผนัง
-const wallM = M('#f5f9fd', { roughness: .9 }), sideM = M('#e7f4ff', { roughness: .9 });
-[[0, H / 2, -D / 2, 0, W, wallM], [0, H / 2, D / 2, Math.PI, W, wallM], [-W / 2, H / 2, 0, Math.PI / 2, D, sideM], [W / 2, H / 2, 0, -Math.PI / 2, D, sideM]].forEach(([x, y, z, r, w, m]) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, H), m); p.position.set(x, y, z); p.rotation.y = r; p.receiveShadow = true; scene.add(p); });
-const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshBasicMaterial({ color: '#bfe3f7' })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.02; scene.add(ground);
-const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), M('#ffffff')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; scene.add(ceil);
-const baseM = M('#5d6b7d'); box(W, .14, .04, baseM, 0, .07, -D / 2 + .02); box(W, .14, .04, baseM, 0, .07, D / 2 - .02); box(.04, .14, D, baseM, -W / 2 + .02, .07, 0); box(.04, .14, D, baseM, W / 2 - .02, .07, 0);
-const lampM = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fffbe8', emissiveIntensity: 1.2 });
-for (const x of [-4, 0, 4]) for (const z of [-2.5, 2.5]) { const l = new THREE.Mesh(new THREE.BoxGeometry(1.8, .05, .5), lampM); l.position.set(x, H - .03, z); scene.add(l); }
-// หน้าต่าง (ผนังซ้าย)
+const FONT = '"Prompt","IBM Plex Sans Thai",sans-serif', EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+const wrap = (g, s, max) => { const out = []; let line = ''; for (const ch of Array.from(String(s))) { if (g.measureText(line + ch).width > max && line) { out.push(line); line = ch; } else line += ch; } if (line) out.push(line); return out; };
+const plane = (w, h, mat, x, y, z, ry = 0, p) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; (p || RG).add(m); return m; };
+
+// ---------- บรรยากาศห้องเรียน (อ้างอิงแนวคิดการจัดสภาพแวดล้อมการเรียนรู้) ----------
+const THEMES = {
+  bright: { wall: '#f5f9fd', side: '#e7f4ff', accent: '#0ea5e9', chairs: ['#0ea5e9', '#e0202e'], hemi: 1.55, sun: 2.1, sc: '#fff4e0', bg: '#d7f0ff', desk: '#e8c99a', plants: 1 },
+  calm: { wall: '#eef6f4', side: '#d6ebe6', accent: '#5eaaa8', chairs: ['#7fb8b4', '#a7c7e7'], hemi: 1.35, sun: 1.6, sc: '#ffe9cc', bg: '#d6ece8', desk: '#e9d8bf', plants: 2 },
+  nature: { wall: '#f4f8ec', side: '#dcefcf', accent: '#16a34a', chairs: ['#65a30d', '#a16207'], hemi: 1.6, sun: 2.5, sc: '#fff2d6', bg: '#dff3d8', desk: '#d9b384', plants: 4 },
+  focus: { wall: '#f7f7f5', side: '#efeee9', accent: '#64748b', chairs: ['#94a3b8', '#64748b'], hemi: 1.7, sun: 1.8, sc: '#ffffff', bg: '#e8edf2', desk: '#ece3d3', plants: 1 },
+  creative: { wall: '#fff8ec', side: '#ffe9cf', accent: '#f97316', chairs: ['#f97316', '#8b5cf6', '#facc15', '#0ea5e9'], hemi: 1.6, sun: 2.2, sc: '#fff0d0', bg: '#ffeedd', desk: '#f3d7a7', plants: 2 } };
+let CFG = { decor: [], roster: [], layout: 'groups4', theme: 'bright' }, MOODS = [], ME = null, myId = null, plantInfo = { stage: 0, n: 0 };
+let W = 16, D = 12, BX = 7.4, BZ = 5.4, PLAN = null;
+const RG = new THREE.Group(); scene.add(RG);
+let colliders = [], rings = [], acts = [], fade = [], seats = [];
+const solid = (x, z, w, d) => colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2 });
+// ผืนผ้าใบที่ใช้ซ้ำ
+const boardT = ctex(1280, 512, () => {}), clockT = ctex(256, 256, () => {}), moodT = ctex(900, 620, () => {}), starT = ctex(512, 620, () => {});
+const headImg = new Image(); headImg.src = '/m/head.webp';
+const wood = ctex(1024, 1024, (g, w, h) => { const cols = ['#d9b384', '#d2a977', '#ddb98c', '#cfa472', '#d6ae7f']; for (let y = 0; y < 16; y++) { let x = -((y * 137) % 300); while (x < w) { const l = 220 + ((x * 7 + y * 31) % 180); g.fillStyle = cols[(y * 3 + Math.abs(x)) % 5]; g.fillRect(x, y * 64, l, 64); g.fillStyle = 'rgba(120,80,40,.18)'; g.fillRect(x, y * 64, 2, 64); x += l; } g.fillStyle = 'rgba(120,80,40,.22)'; g.fillRect(0, y * 64, w, 2); } });
+wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
 const sky = ctex(512, 380, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#5cc9ff'); gr.addColorStop(.7, '#c9efff'); gr.addColorStop(1, '#e8fbff'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(255,255,255,.9)'; for (const [x, y, s] of [[90, 80, 1], [330, 120, 1.3], [450, 60, .8]]) { g.beginPath(); g.arc(x, y, 30 * s, 0, 7); g.arc(x + 34 * s, y - 10 * s, 36 * s, 0, 7); g.arc(x + 70 * s, y, 28 * s, 0, 7); g.fill(); }
   g.fillStyle = '#4ade80'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64, h - 10, 52 + (i % 3) * 14, 0, 7); g.fill(); } g.fillStyle = '#22c55e'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64 + 30, h + 10, 44, 0, 7); g.fill(); } });
-const frameM = M('#ffffff', { roughness: .4 });
-for (const z of [-3.4, 0, 3.4]) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.7), new THREE.MeshBasicMaterial({ map: sky })); gl.position.set(-W / 2 + .02, 2.25, z); gl.rotation.y = Math.PI / 2; scene.add(gl);
-  box(.1, .1, 2.5, frameM, -W / 2 + .05, 1.35, z); box(.1, .1, 2.5, frameM, -W / 2 + .05, 3.15, z); box(.1, 1.9, .1, frameM, -W / 2 + .05, 2.25, z - 1.2); box(.1, 1.9, .1, frameM, -W / 2 + .05, 2.25, z + 1.2); box(.08, 1.8, .06, frameM, -W / 2 + .05, 2.25, z); box(.22, .06, 2.5, frameM, -W / 2 + .1, 1.3, z); }
-// กระดาน (หน้าห้อง)
-let CFG = {}, MOODS = [], ME = null, myId = null, plantInfo = { stage: 0, n: 0 };
-const boardT = ctex(1280, 512, () => {});
+const blobT = ctex(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(11,37,69,.35)'); gr.addColorStop(1, 'rgba(11,37,69,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
+const metal = M('#cbd5e1', { metalness: .7, roughness: .3 }), lampM = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fffbe8', emissiveIntensity: 1.2 });
 const drawBoard = () => redraw(boardT, (g, w, h) => { g.fillStyle = '#fbfdff'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(14,165,233,.08)'; g.lineWidth = 2; for (let y = 60; y < h; y += 60) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
   g.fillStyle = '#0369a1'; g.font = `700 64px ${FONT}`; g.fillText(CFG.subject || CFG.name || T('ห้องเรียน 3D'), 56, 100); g.fillStyle = '#566a85'; g.font = `500 32px ${FONT}`; g.fillText([CFG.subject ? CFG.name : '', CFG.teacher ? tname(CFG.teacher) : ''].filter(Boolean).join(' · '), 58, 150);
   g.fillStyle = '#e0202e'; g.font = `600 34px ${FONT}`; g.fillText(T('งานถัดไป'), 58, 232); g.fillStyle = '#0b2545'; g.font = `600 44px ${FONT}`;
-  if (CFG.next) { g.fillText(wrap(g, CFG.next.title, 1100)[0], 58, 290); g.fillStyle = '#566a85'; g.font = `500 30px ${FONT}`; g.fillText(T('ครบกำหนด') + ' ' + new Date(CFG.next.due + '+07:00').toLocaleString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }), 58, 336); } else { g.fillText(T('ยังไม่มีงานค้าง เย้!'), 58, 290); }
+  if (CFG.next) { g.fillText(wrap(g, CFG.next.title, 1100)[0], 58, 290); g.fillStyle = '#566a85'; g.font = `500 30px ${FONT}`; g.fillText(T('ครบกำหนด') + ' ' + new Date(CFG.next.due + '+07:00').toLocaleString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }), 58, 336); } else g.fillText(T('ยังไม่มีงานค้าง เย้!'), 58, 290);
   const go = CFG.goal; if (go && !go.over) { g.fillStyle = '#16a34a'; g.font = `600 30px ${FONT}`; g.fillText('🎯 ' + wrap(g, go.title, 900)[0], 58, 410); rr(g, 58, 432, 760, 30, 15); g.fillStyle = '#e6eef6'; g.fill(); rr(g, 58, 432, Math.max(30, 760 * go.n / go.target), 30, 15); g.fillStyle = go.done ? '#16a34a' : '#0ea5e9'; g.fill(); g.fillStyle = '#0b2545'; g.font = `600 26px ${FONT}`; g.fillText(`${go.n}/${go.target}${go.done ? ' ✓' : ''}`, 840, 456); }
   g.font = `600 30px ${FONT}`; g.fillStyle = '#b45309'; if (CFG.star) g.fillText('🌟 ' + T('ดาวประจำสัปดาห์') + ': ' + CFG.star.name, 860, 232); });
-box(6.6, 2.6, .08, M('#c3ced9', { metalness: .6, roughness: .3 }), 0, 2.1, -D / 2 + .05);
-const board = new THREE.Mesh(new THREE.PlaneGeometry(6.3, 2.35), new THREE.MeshStandardMaterial({ map: boardT, roughness: .35 })); board.position.set(0, 2.1, -D / 2 + .1); scene.add(board);
-box(6.4, .07, .2, M('#c3ced9', { metalness: .6, roughness: .3 }), 0, .8, -D / 2 + .16);
-// นาฬิกา
-const clockT = ctex(256, 256, () => {}); const drawClock = () => redraw(clockT, (g) => { const d = new Date(Date.now() + 7 * 36e5), hh = d.getUTCHours() % 12, mm = d.getUTCMinutes(); g.fillStyle = '#fff'; g.beginPath(); g.arc(128, 128, 120, 0, 7); g.fill(); g.lineWidth = 12; g.strokeStyle = '#e0202e'; g.stroke();
+const drawClock = () => redraw(clockT, (g) => { const d = new Date(Date.now() + 7 * 36e5), hh = d.getUTCHours() % 12, mm = d.getUTCMinutes(); g.fillStyle = '#fff'; g.beginPath(); g.arc(128, 128, 120, 0, 7); g.fill(); g.lineWidth = 12; g.strokeStyle = '#e0202e'; g.stroke();
   g.fillStyle = '#0b2545'; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.fillRect(128 + Math.sin(a) * 96 - 4, 128 - Math.cos(a) * 96 - 4, 8, 8); } g.lineCap = 'round'; g.strokeStyle = '#0b2545';
   const hand = (a, l, w) => { g.lineWidth = w; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.sin(a) * l, 128 - Math.cos(a) * l); g.stroke(); }; hand((hh + mm / 60) / 12 * Math.PI * 2, 56, 10); hand(mm / 60 * Math.PI * 2, 86, 7); });
-const clock = new THREE.Mesh(new THREE.CircleGeometry(.36, 40), new THREE.MeshBasicMaterial({ map: clockT, transparent: true })); clock.position.set(0, 3.65, -D / 2 + .03); scene.add(clock);
-// โต๊ะครู ลูกโลก กริ่ง
-const woodM = M('#c89463', { roughness: .5 }), woodD = M('#9c6b3f', { roughness: .55 }), metal = M('#cbd5e1', { metalness: .7, roughness: .3 });
-const colliders = []; const solid = (x, z, w, d) => colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2 });
-box(2.6, .1, 1.05, woodM, 0, .88, -4.2); box(2.5, .8, .06, woodD, 0, .45, -3.72); box(.06, .82, 1, woodD, -1.25, .43, -4.2); box(.06, .82, 1, woodD, 1.25, .43, -4.2); solid(0, -4.2, 2.7, 1.15);
-const globe = new THREE.Group(); globe.position.set(-.8, .93, -4.2); scene.add(globe); box(.06, .2, .06, metal, 0, .1, 0, globe);
-const globeT = ctex(512, 256, (g, w, h) => { g.fillStyle = '#38bdf8'; g.fillRect(0, 0, w, h); g.fillStyle = '#4ade80'; for (const [x, y, rx, ry] of [[90, 90, 60, 40], [130, 170, 30, 50], [260, 80, 50, 30], [290, 150, 40, 60], [400, 100, 70, 45], [430, 190, 30, 20]]) { g.beginPath(); g.ellipse(x, y, rx, ry, .4, 0, 7); g.fill(); } });
-const ball3 = new THREE.Mesh(new THREE.SphereGeometry(.2, 32, 16), M('#ffffff', { map: globeT, roughness: .4 })); ball3.position.y = .38; ball3.rotation.z = .4; ball3.castShadow = true; globe.add(ball3);
-const bell = new THREE.Mesh(new THREE.SphereGeometry(.11, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M('#facc15', { metalness: .8, roughness: .25 })); bell.position.set(.8, .93, -4.2); bell.castShadow = true; scene.add(bell);
-// โต๊ะนักเรียน 12 ตัว
-const seats = []; const deskTop = M('#e8c99a', { roughness: .45 }), chairM = M('#0ea5e9', { roughness: .5 }), chairR = M('#e0202e', { roughness: .5 });
-[-4.5, -1.5, 1.5, 4.5].forEach((x, i) => [-1.4, .8, 3].forEach((z, j) => { box(1.15, .06, .62, deskTop, x, .76, z); for (const [dx, dz] of [[-.5, -.25], [.5, -.25], [-.5, .25], [.5, .25]]) box(.05, .74, .05, metal, x + dx, .37, z + dz);
-  const cm = (i + j) % 2 ? chairR : chairM; box(.46, .05, .44, cm, x, .46, z + .6); box(.46, .46, .05, cm, x, .72, z + .82); for (const [dx, dz] of [[-.2, .42], [.2, .42], [-.2, .78], [.2, .78]]) box(.04, .44, .04, metal, x + dx, .22, z + dz);
-  solid(x, z, 1.2, .7); seats.push({ x, z: z + .55 }); }));
-// ชั้นหนังสือ เปียโน ต้นไม้ พรม ประตู บอร์ด
-const shelf = new THREE.Group(); shelf.position.set(-3.6, 0, D / 2 - .3); scene.add(shelf); box(2.4, 2, .45, M('#b07d4f'), 0, 1, 0, shelf).material = M('#b07d4f');
-for (const y of [.35, .95, 1.55]) { box(2.25, .05, .42, M('#e9d5b7'), 0, y - .2, .02, shelf); let x = -1.05; while (x < 1.0) { const w = .07 + ((x * 100) % 7 + 7) % 7 * .012, h = .32 + ((x * 37) % 5 + 5) % 5 * .03; box(w, h, .3, M(['#e0202e', '#0ea5e9', '#facc15', '#16a34a', '#7c3aed', '#f97316', '#f1f5f9'][Math.floor((x + 2) * 13) % 7]), x + w / 2, y - .17 + h / 2, -.03, shelf); x += w + .015; } }
-solid(-3.6, D / 2 - .3, 2.5, .6);
-const piano = new THREE.Group(); piano.position.set(3.6, 0, D / 2 - .45); scene.add(piano); const pk = M('#111827', { roughness: .2, metalness: .3 });
-box(1.7, 1.05, .55, pk, 0, .55, 0, piano); box(1.6, .06, .28, M('#f8fafc', { roughness: .3 }), 0, .8, -.38, piano); for (let i = 0; i < 10; i++) if (i % 7 !== 2 && i % 7 !== 6) box(.07, .05, .16, pk, -.72 + i * .16 + .08, .84, -.44, piano); box(1.7, .5, .05, pk, 0, 1.3, .2, piano); solid(3.6, D / 2 - .45, 1.8, .9);
-const plant = new THREE.Group(); plant.position.set(-6.9, 0, 4.9); scene.add(plant); const pot = new THREE.Mesh(new THREE.CylinderGeometry(.42, .32, .6, 24), M('#c2410c', { roughness: .6 })); pot.position.y = .3; pot.castShadow = true; plant.add(pot);
-const soil = new THREE.Mesh(new THREE.CircleGeometry(.4, 24), M('#5b3a1e')); soil.rotation.x = -Math.PI / 2; soil.position.y = .59; plant.add(soil); const leaves = new THREE.Group(); leaves.position.y = .6; plant.add(leaves); solid(-6.9, 4.9, .95, .95);
+const drawMoodBoard = () => redraw(moodT, (g, w, h) => { g.fillStyle = '#d4a373'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.06)'; for (let i = 0; i < 300; i++) g.fillRect((i * 131) % w, (i * 71) % h, 4, 4);
+  g.fillStyle = '#fff'; rr(g, 30, 24, w - 60, 78, 20); g.fill(); g.fillStyle = '#0b2545'; g.font = `700 44px ${FONT}`; g.fillText(T('ความรู้สึกวันนี้'), 56, 78);
+  const list = MOODS.filter(m => m.mood); if (!list.length) { g.fillStyle = '#fff'; g.font = `500 34px ${FONT}`; g.fillText(T('ยังไม่มีใครแชร์ความรู้สึก'), 56, 200); }
+  list.slice(0, 15).forEach((m, i) => { const x = 40 + (i % 3) * 280, y = 130 + Math.floor(i / 3) * 96; g.fillStyle = ['#fff7c2', '#e0f2fe', '#fee2e2', '#dcfce7'][i % 4]; g.save(); g.translate(x + 125, y + 40); g.rotate(((i * 37) % 7 - 3) * .012); rr(g, -125, -40, 250, 80, 10); g.fill(); g.fillStyle = '#0b2545'; g.font = `500 40px ${EMOJI}`; g.fillText(GM.MOOD[m.mood][0], -110, 14); g.font = `600 28px ${FONT}`; g.fillText(`${m.no}. ${m.name}`.slice(0, 14), -56, 12); g.restore(); }); });
+const drawStar = () => redraw(starT, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#fffbeb'); gr.addColorStop(1, '#fde68a'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.textAlign = 'center';
+  g.fillStyle = '#b45309'; g.font = `700 40px ${FONT}`; g.fillText('🌟 ' + T('ดาวประจำสัปดาห์'), w / 2, 70); const s = CFG.star;
+  if (s) { const pc = petCanvas(s.pet); if (pc) g.drawImage(pc, w / 2 - 140, 100, 280, 250); g.fillStyle = '#0b2545'; g.font = `700 52px ${FONT}`; g.fillText(`${s.no}. ${s.name}`, w / 2, 420); g.font = `500 30px ${FONT}`; g.fillStyle = '#7c2d12'; wrap(g, s.note || '', 440).slice(0, 4).forEach((l, i) => g.fillText(l, w / 2, 480 + i * 40)); }
+  else { g.fillStyle = '#92400e'; g.font = `500 32px ${FONT}`; g.fillText(T('ครูยังไม่ได้เลือก'), w / 2, 320); } });
+const poster = (title, lines, bg, fg, emoji) => ctex(600, 800, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,.75)'; rr(g, 30, 30, w - 60, h - 60, 30); g.fill(); g.textAlign = 'center';
+  g.font = `90px ${EMOJI}`; g.fillText(emoji, w / 2, 150); g.fillStyle = fg; g.font = `700 50px ${FONT}`; wrap(g, T(title), 500).forEach((l, i) => g.fillText(l, w / 2, 235 + i * 58)); g.textAlign = 'left'; g.font = `500 32px ${FONT}`; g.fillStyle = '#0b2545';
+  let y = 340; lines.forEach(t => { wrap(g, '• ' + T(t), 480).forEach(l => { g.fillText(l, 66, y); y += 44; }); y += 10; }); });
+const rulesT = poster('ข้อตกลงของห้องเรา', ['ฟังเมื่อเพื่อนพูด', 'ช่วยเหลือและให้กำลังใจกัน', 'พูดจาสุภาพทั้งในห้องและในแชต', 'ทำผิดพลาดได้ แล้วเรียนรู้ต่อ', 'ส่งงานตรงเวลา'], '#bae6fd', '#0369a1', '🤝');
+const mindT = poster('ฉันยังทำไม่ได้… “ยัง”', ['ความพยายามทำให้สมองเติบโต', 'ความผิดพลาดคือส่วนหนึ่งของการเรียนรู้', 'ถามเมื่อไม่เข้าใจ คือความกล้า', 'เปรียบเทียบกับตัวเองเมื่อวาน'], '#fde68a', '#b45309', '🌱');
+const calmSignT = ctex(512, 160, (g, w, h) => { g.fillStyle = '#ede9fe'; rr(g, 0, 0, w, h, 30); g.fill(); g.fillStyle = '#6d28d9'; g.font = `700 56px ${FONT}`; g.textAlign = 'center'; g.fillText('🫧 ' + T('มุมสงบใจ'), w / 2, 100); });
+const exitT = ctex(256, 96, (g, w, h) => { g.fillStyle = '#16a34a'; rr(g, 0, 0, w, h, 18); g.fill(); g.fillStyle = '#fff'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.fillText(T('ทางออก'), w / 2, 64); });
+const plateT = (no, name) => ctex(256, 72, (g, w, h) => { g.fillStyle = '#ffffff'; rr(g, 0, 0, w, h, 14); g.fill(); g.strokeStyle = '#cbd5e1'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#0b2545'; g.font = `600 34px ${FONT}`; g.textAlign = 'center'; g.fillText(`${no}. ${name}`, w / 2, 48, 236); });
+// ต้นไม้ของห้อง
 const leafM = M('#22c55e', { roughness: .5 }), leafD = M('#15803d', { roughness: .5 }), flowerM = M('#f43f5e', { roughness: .4 }), stemM = M('#65a30d');
+let leaves = new THREE.Group(), plantG = null;
 const growPlant = st => { leaves.clear(); const s = .35 + st * .2, hgt = .3 + st * .32; const stem = new THREE.Mesh(new THREE.CylinderGeometry(.03 + st * .01, .05 + st * .012, hgt, 8), stemM); stem.position.y = hgt / 2; stem.castShadow = true; leaves.add(stem);
   const n = 3 + st * 3; for (let i = 0; i < n; i++) { const a = i * 2.4, r = .12 + (i / n) * .25 * s * 2, y = hgt * (.35 + .65 * i / n); const l = new THREE.Mesh(new THREE.SphereGeometry(.12 + st * .025, 10, 8), i % 2 ? leafM : leafD); l.scale.set(1.3, .55, .8); l.position.set(Math.cos(a) * r, y, Math.sin(a) * r); l.rotation.y = -a; l.castShadow = true; leaves.add(l); }
   if (st >= 3) for (let i = 0; i < st * 2; i++) { const a = i * 1.9 + .5, f = new THREE.Mesh(new THREE.SphereGeometry(.07, 10, 8), flowerM); f.position.set(Math.cos(a) * .3 * s, hgt * (.7 + (i % 3) * .1), Math.sin(a) * .3 * s); leaves.add(f); } };
-growPlant(0);
-const rug = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), M('#ffffff', { map: ctex(512, 512, (g) => { for (let i = 7; i > 0; i--) { g.fillStyle = ['#fde68a', '#bae6fd', '#fecaca', '#bbf7d0', '#fde68a', '#bae6fd', '#fecaca'][i - 1]; g.beginPath(); g.arc(256, 256, i * 36, 0, 7); g.fill(); } }) })); rug.rotation.x = -Math.PI / 2; rug.position.set(-5.4, .012, 2.6); rug.receiveShadow = true; scene.add(rug);
-const door = new THREE.Group(); door.position.set(W / 2 - .04, 0, 4.4); scene.add(door); box(.06, 2.3, 1.15, M('#a16207', { roughness: .45 }), 0, 1.15, 0, door); box(.12, .06, .06, M('#cbd5e1', { metalness: .7, roughness: .3 }), -.06, 1.1, -.42, door);
-const exitT = ctex(256, 96, (g, w, h) => { g.fillStyle = '#16a34a'; rr(g, 0, 0, w, h, 18); g.fill(); g.fillStyle = '#fff'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.fillText(T('ทางออก'), w / 2, 64); });
-const exitS = new THREE.Mesh(new THREE.PlaneGeometry(.7, .26), new THREE.MeshBasicMaterial({ map: exitT })); exitS.position.set(W / 2 - .03, 2.6, 4.4); exitS.rotation.y = -Math.PI / 2; scene.add(exitS);
-const moodT = ctex(900, 620, () => {}); const drawMoodBoard = () => redraw(moodT, (g, w, h) => { g.fillStyle = '#d4a373'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.06)'; for (let i = 0; i < 300; i++) g.fillRect((i * 131) % w, (i * 71) % h, 4, 4);
-  g.fillStyle = '#fff'; rr(g, 30, 24, w - 60, 78, 20); g.fill(); g.fillStyle = '#0b2545'; g.font = `700 44px ${FONT}`; g.fillText(T('ความรู้สึกวันนี้'), 56, 78);
-  const list = MOODS.filter(m => m.mood); if (!list.length) { g.fillStyle = '#fff'; g.font = `500 34px ${FONT}`; g.fillText(T('ยังไม่มีใครแชร์ความรู้สึก'), 56, 200); }
-  list.slice(0, 15).forEach((m, i) => { const x = 40 + (i % 3) * 280, y = 130 + Math.floor(i / 3) * 96; g.fillStyle = ['#fff7c2', '#e0f2fe', '#fee2e2', '#dcfce7'][i % 4]; g.save(); g.translate(x + 125, y + 40); g.rotate(((i * 37) % 7 - 3) * .012); rr(g, -125, -40, 250, 80, 10); g.fill(); g.fillStyle = '#0b2545'; g.font = `500 40px sans-serif`; g.fillText(GM.MOOD[m.mood][0], -110, 14); g.font = `600 28px ${FONT}`; g.fillText(`${m.no}. ${m.name}`.slice(0, 14), -56, 12); g.restore(); }); });
-box(.06, 1.75, 2.5, M('#8b5e34'), W / 2 - .04, 1.9, 0); const moodB = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 1.6), new THREE.MeshStandardMaterial({ map: moodT, roughness: .8 })); moodB.position.set(W / 2 - .08, 1.9, 0); moodB.rotation.y = -Math.PI / 2; scene.add(moodB);
-const headImg = new Image(); headImg.src = '/m/head.webp'; const fullImg = new Image(); fullImg.src = '/m/full.webp';
-const starT = ctex(512, 620, () => {}); const drawStar = () => redraw(starT, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#fffbeb'); gr.addColorStop(1, '#fde68a'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.textAlign = 'center';
-  g.fillStyle = '#b45309'; g.font = `700 40px ${FONT}`; g.fillText('🌟 ' + T('ดาวประจำสัปดาห์'), w / 2, 70); const s = CFG.star;
-  if (s) { if (petCanvas(s.pet)) g.drawImage(petCanvas(s.pet), w / 2 - 140, 100, 280, 250); g.fillStyle = '#0b2545'; g.font = `700 52px ${FONT}`; g.fillText(`${s.no}. ${s.name}`, w / 2, 420); g.font = `500 30px ${FONT}`; g.fillStyle = '#7c2d12'; wrap(g, s.note || '', 440).slice(0, 4).forEach((l, i) => g.fillText(l, w / 2, 480 + i * 40)); }
-  else { g.fillStyle = '#92400e'; g.font = `500 32px ${FONT}`; g.fillText(T('ครูยังไม่ได้เลือก'), w / 2, 320); } });
-box(.06, 1.62, 1.36, M('#d4a017', { metalness: .7, roughness: .25 }), W / 2 - .04, 2.05, -3.2); const starB = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.45), new THREE.MeshStandardMaterial({ map: starT, roughness: .5 })); starB.position.set(W / 2 - .08, 2.05, -3.2); starB.rotation.y = -Math.PI / 2; scene.add(starB);
-const sw = box(.04, .26, .18, M('#f8fafc'), W / 2 - .03, 1.35, 2.2); box(.03, .1, .05, M('#0ea5e9'), W / 2 - .06, 1.37, 2.2);
-const fade = [shelf, piano, door, plant];
-// ลูกบอล
+const potPlant = (x, z, s = 1) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); RG.add(g); const p = new THREE.Mesh(new THREE.CylinderGeometry(.28, .22, .45, 16), M('#e7e5e4')); p.position.y = .22; p.castShadow = true; g.add(p);
+  for (let i = 0; i < 7; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), i % 2 ? leafM : leafD); const a = i * .9; l.scale.set(.7, 1.4, .5); l.position.set(Math.cos(a) * .14, .7 + (i % 3) * .14, Math.sin(a) * .14); l.rotation.set(Math.cos(a) * .4, 0, Math.sin(a) * .4); l.castShadow = true; g.add(l); } return g; };
+// ลูกบอล ลูกโลก กริ่ง (สร้างครั้งเดียว ย้ายตำแหน่งตามห้อง)
 const ballT = ctex(256, 128, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#e0202e' : '#0ea5e9'; g.beginPath(); g.arc(i * 34 + 16, (i % 2) * 60 + 34, 16, 0, 7); g.fill(); } });
-const ball = new THREE.Mesh(new THREE.SphereGeometry(.22, 24, 16), M('#ffffff', { map: ballT, roughness: .45 })); ball.castShadow = true; ball.position.set(2.2, .22, 4.4); scene.add(ball); const bv = new THREE.Vector3();
+const ball = new THREE.Mesh(new THREE.SphereGeometry(.22, 24, 16), M('#ffffff', { map: ballT, roughness: .45 })); ball.castShadow = true; scene.add(ball); const bv = new THREE.Vector3();
+const globeT = ctex(512, 256, (g, w, h) => { g.fillStyle = '#38bdf8'; g.fillRect(0, 0, w, h); g.fillStyle = '#4ade80'; for (const [x, y, rx, ry] of [[90, 90, 60, 40], [130, 170, 30, 50], [260, 80, 50, 30], [290, 150, 40, 60], [400, 100, 70, 45], [430, 190, 30, 20]]) { g.beginPath(); g.ellipse(x, y, rx, ry, .4, 0, 7); g.fill(); } });
+const globe = new THREE.Group(); scene.add(globe); { const st = new THREE.Mesh(new THREE.BoxGeometry(.06, .2, .06), metal); st.position.y = .1; globe.add(st); }
+const ball3 = new THREE.Mesh(new THREE.SphereGeometry(.2, 32, 16), M('#ffffff', { map: globeT, roughness: .4 })); ball3.position.y = .38; ball3.rotation.z = .4; ball3.castShadow = true; globe.add(ball3);
+const bell = new THREE.Mesh(new THREE.SphereGeometry(.11, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M('#facc15', { metalness: .8, roughness: .25 })); bell.castShadow = true; scene.add(bell);
+let lightsOn = true, TH = THEMES.bright;
+const setLights = on => { lightsOn = on; hemi.intensity = on ? TH.hemi : .45; sun.intensity = on ? TH.sun : .7; lampM.emissiveIntensity = on ? 1.2 : .05; scene.background.set(on ? TH.bg : '#9fb7cc'); };
 
-// ---------- ตัวละคร ----------
-const petCache = new Map();
-const petCanvas = code => { if (!headImg.complete || !headImg.naturalWidth) return null; const key = code || 'c1'; if (petCache.has(key)) return petCache.get(key).c;
-  const c = document.createElement('canvas'); c.width = 262; c.height = 233; const g = c.getContext('2d'), ch = code === 'teacher' ? GM.byCode('c12') : GM.byCode(code); if (ch.f && 'filter' in g) g.filter = ch.f; g.drawImage(headImg, 0, 0, 262, 233); g.filter = 'none';
-  const e = { c, ok: !ch.acc }; petCache.set(key, e);
-  if (ch.acc) { const svg = (GM.head(ch.code, 10).match(/<svg class="kc-acc"[\s\S]*?<\/svg>/) || [''])[0].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/ class="kc-acc"| aria-hidden="true"/g, ''); const im = new Image(); im.onload = () => { g.drawImage(im, 0, 0, 262, 233); e.ok = true; petTex.get(key) && (petTex.get(key).needsUpdate = true); }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }
+// ---------- สร้างห้องตามรูปแบบโต๊ะ บรรยากาศ และของตกแต่ง ----------
+const dispose = o => o.traverse(m => { if (m.isSprite) return; if (!m.geometry?.userData.shared) m.geometry?.dispose(); if (m.material && !m.userData.keep && !m.material.userData?.keep) [].concat(m.material).forEach(x => { if (![leafM, leafD, flowerM, stemM, metal, lampM].includes(x)) x.dispose(); }); });
+const buildRoom = () => {
+  dispose(RG); RG.clear(); colliders = []; rings = []; acts = []; fade = []; seats = [];
+  TH = THEMES[CFG.theme] || THEMES.bright; const n = Math.max(1, CFG.roster.length || 1), dec = new Set(CFG.decor || []);
+  PLAN = LY.plan(CFG.layout, n); W = PLAN.W; D = PLAN.D; BX = W / 2 - .6; BZ = D / 2 - .6; const HW = W / 2, HD = D / 2, H = 4;
+  wood.repeat.set(W / 5.5, D / 5.5);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), M('#ffffff', { map: wood, roughness: .55 })); floor.material.userData = {}; floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.userData.floor = 1; RG.add(floor); FLOOR = floor;
+  const wallM = M(TH.wall, { roughness: .9 }), sideM = M(TH.side, { roughness: .9 });
+  [[0, -HD, 0, W, wallM], [0, HD, Math.PI, W, wallM], [-HW, 0, Math.PI / 2, D, sideM], [HW, 0, -Math.PI / 2, D, sideM]].forEach(([x, z, r, w, m]) => { const p = plane(w, H, m, x, H / 2, z, r); p.receiveShadow = true; });
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), M('#ffffff')); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; RG.add(ceil);
+  const baseM = M('#5d6b7d'); box(W, .14, .04, baseM, 0, .07, -HD + .02); box(W, .14, .04, baseM, 0, .07, HD - .02); box(.04, .14, D, baseM, -HW + .02, .07, 0); box(.04, .14, D, baseM, HW - .02, .07, 0);
+  box(W, .08, .03, M(TH.accent), 0, 1.1, -HD + .02); box(.03, .08, D, M(TH.accent), -HW + .02, 1.1, 0); box(.03, .08, D, M(TH.accent), HW - .02, 1.1, 0);
+  for (let x = -HW + 3; x < HW - 1; x += 4) for (let z = -HD + 3; z < HD - 1; z += 5) { const l = new THREE.Mesh(new THREE.BoxGeometry(1.8, .05, .5), lampM); l.position.set(x, H - .03, z); RG.add(l); }
+  sun.position.set(-HW - 3, 11, 4); sun.target.position.set(0, 0, 0); Object.assign(sun.shadow.camera, { left: -HW - 2, right: HW + 2, top: HD + 2, bottom: -HD - 2, near: 1, far: 40 }); sun.shadow.camera.updateProjectionMatrix(); sun.color.set(TH.sc);
+  // หน้าต่าง (แสงธรรมชาติ)
+  const frameM = M('#ffffff', { roughness: .4 }), wins = Math.max(3, Math.floor(D / 4));
+  for (let i = 0; i < wins; i++) { const z = -HD + D * (i + .5) / wins; plane(2.3, 1.7, new THREE.MeshBasicMaterial({ map: sky }), -HW + .02, 2.25, z, Math.PI / 2);
+    box(.1, .1, 2.5, frameM, -HW + .05, 1.35, z); box(.1, .1, 2.5, frameM, -HW + .05, 3.15, z); box(.1, 1.9, .1, frameM, -HW + .05, 2.25, z - 1.2); box(.1, 1.9, .1, frameM, -HW + .05, 2.25, z + 1.2); box(.08, 1.8, .06, frameM, -HW + .05, 2.25, z); box(.22, .06, 2.5, frameM, -HW + .1, 1.3, z);
+    if (CFG.theme === 'calm') { const cur = M('#f8fafc', { transparent: true, opacity: .8, side: THREE.DoubleSide }); plane(.5, 2.1, cur, -HW + .12, 2.2, z - 1.3, Math.PI / 2); plane(.5, 2.1, cur, -HW + .12, 2.2, z + 1.3, Math.PI / 2); }
+    if (TH.plants >= 2 && dec.has('plants')) potPlant(-HW + .45, z + (i % 2 ? .6 : -.6), .55).position.y = 0; }
+  // กระดาน นาฬิกา
+  box(6.6, 2.6, .08, M('#c3ced9', { metalness: .6, roughness: .3 }), 0, 2.1, -HD + .05);
+  const board = plane(6.3, 2.35, new THREE.MeshStandardMaterial({ map: boardT, roughness: .35 }), 0, 2.1, -HD + .1); board.material.userData.keep = 1;
+  box(6.4, .07, .2, M('#c3ced9', { metalness: .6, roughness: .3 }), 0, .8, -HD + .16);
+  const clock = new THREE.Mesh(new THREE.CircleGeometry(.36, 40), new THREE.MeshBasicMaterial({ map: clockT, transparent: true })); clock.position.set(0, 3.65, -HD + .03); RG.add(clock);
+  if (dec.has('rules')) plane(1.2, 1.6, new THREE.MeshStandardMaterial({ map: rulesT, roughness: .7 }), Math.min(HW - 1.2, 4.6), 2.1, -HD + .03);
+  if (dec.has('mindset')) plane(1.2, 1.6, new THREE.MeshStandardMaterial({ map: mindT, roughness: .7 }), -Math.min(HW - 1.2, 4.6), 2.1, -HD + .03);
+  // โต๊ะครู
+  const woodM = M('#c89463', { roughness: .5 }), woodD = M('#9c6b3f', { roughness: .55 }), tz = -HD + 1.9;
+  box(2.6, .1, 1.05, woodM, 0, .88, tz); box(2.5, .8, .06, woodD, 0, .45, tz + .48); box(.06, .82, 1, woodD, -1.25, .43, tz); box(.06, .82, 1, woodD, 1.25, .43, tz); solid(0, tz, 2.7, 1.15);
+  globe.position.set(-.8, .93, tz); bell.position.set(.8, .93, tz);
+  // โต๊ะและเก้าอี้นักเรียน ครบตามจำนวน พร้อมป้ายชื่อ (ใช้ InstancedMesh ให้ลื่นแม้ห้องใหญ่)
+  const nD = PLAN.desks.length, topG = new THREE.BoxGeometry(.9, .05, .58), legG = new THREE.BoxGeometry(.045, .74, .045), seatG = new THREE.BoxGeometry(.44, .05, .42), backG = new THREE.BoxGeometry(.44, .42, .05);
+  const tops = new THREE.InstancedMesh(topG, M(TH.desk, { roughness: .45 }), nD), legs = new THREE.InstancedMesh(legG, metal, nD * 8), cs = new THREE.InstancedMesh(seatG, M('#ffffff', { roughness: .5 }), nD), cb = new THREE.InstancedMesh(backG, M('#ffffff', { roughness: .5 }), nD);
+  [tops, legs, cs, cb].forEach(m => { m.castShadow = m.receiveShadow = true; RG.add(m); });
+  const o = new THREE.Object3D(), col = new THREE.Color(); let li = 0;
+  const put = (mesh, i, x, y, z, ry, sy = 1) => { o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.set(1, sy, 1); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); };
+  PLAN.desks.forEach((d, i) => { const s = PLAN.seats[i], fx = Math.sin(s.ry), fz = Math.cos(s.ry), rx = Math.cos(s.ry), rz = -Math.sin(s.ry);
+    put(tops, i, d.x, .76, d.z, d.ry); for (const [a, b] of [[-.4, -.24], [.4, -.24], [-.4, .24], [.4, .24]]) put(legs, li++, d.x + rx * a + fx * b, .37, d.z + rz * a + fz * b, d.ry);
+    const cx = s.x - fx * .05, cz = s.z - fz * .05; put(cs, i, cx, .46, cz, s.ry); put(cb, i, cx - fx * .22, .7, cz - fz * .22, s.ry); for (const [a, b] of [[-.19, -.18], [.19, -.18], [-.19, .18], [.19, .18]]) put(legs, li++, cx + rx * a + fx * b, .22, cz + rz * a + fz * b, s.ry, .6);
+    col.set(TH.chairs[i % TH.chairs.length]); cs.setColorAt(i, col); cb.setColorAt(i, col);
+    rings.push({ x: d.x, z: d.z, r: .4 }); const ro = CFG.roster[i];
+    if (ro) { const pt = plateT(ro[1], ro[2]); const pm = new THREE.MeshBasicMaterial({ map: pt, transparent: true }); for (const side of [1, -1]) { const p = plane(.34, .095, pm, d.x + fx * .27 * side, .83, d.z + fz * .27 * side, s.ry + (side > 0 ? 0 : Math.PI)); p.renderOrder = 1; } }
+    seats.push({ x: s.x, z: s.z, ry: s.ry, i, pid: ro?.[0] });
+    acts.push({ k: 'sit', x: s.x - fx * .3, z: s.z - fz * .3, r: .75, label: ro?.[0] === myId ? 'นั่งที่ของฉัน' : 'นั่งที่โต๊ะ', seat: seats[seats.length - 1] }); });
+  tops.instanceMatrix.needsUpdate = legs.instanceMatrix.needsUpdate = cs.instanceMatrix.needsUpdate = cb.instanceMatrix.needsUpdate = true; legs.count = li;
+  // ผนังขวา: ประตู สวิตช์ไฟ ดาวประจำสัปดาห์ บอร์ดความรู้สึก
+  const dz = -HD + 1.6, door = new THREE.Group(); door.position.set(HW - .04, 0, dz); RG.add(door); box(.06, 2.3, 1.15, M('#a16207', { roughness: .45 }), 0, 1.15, 0, door); box(.12, .06, .06, M('#cbd5e1', { metalness: .7, roughness: .3 }), -.06, 1.1, .42, door);
+  plane(.7, .26, new THREE.MeshBasicMaterial({ map: exitT }), HW - .03, 2.6, dz, -Math.PI / 2).material.userData.keep = 1;
+  const sw = box(.04, .26, .18, M('#f8fafc'), HW - .03, 1.35, dz + 1.3); box(.03, .1, .05, M('#0ea5e9'), HW - .06, 1.37, dz + 1.3);
+  const sz = -HD + 4.6; box(.06, 1.62, 1.36, M('#d4a017', { metalness: .7, roughness: .25 }), HW - .04, 2.05, sz); const starB = plane(1.2, 1.45, new THREE.MeshStandardMaterial({ map: starT, roughness: .5 }), HW - .08, 2.05, sz, -Math.PI / 2); starB.material.userData.keep = 1;
+  const mz = Math.max(sz + 2.6, Math.min(HD - 4.4, 0.4)); box(.06, 1.75, 2.5, M('#8b5e34'), HW - .04, 1.9, mz); const moodB = plane(2.35, 1.6, new THREE.MeshStandardMaterial({ map: moodT, roughness: .8 }), HW - .08, 1.9, mz, -Math.PI / 2); moodB.material.userData.keep = 1;
+  // ผนังหลัง: ชั้นหนังสือ มุมอ่าน ผนังผลงาน เปียโน มุมสงบใจ ต้นไม้ของห้อง
+  const shelf = new THREE.Group(); shelf.position.set(-HW + 4.2, 0, HD - .3); RG.add(shelf); box(2.4, 2, .45, M('#b07d4f'), 0, 1, 0, shelf);
+  for (const y of [.35, .95, 1.55]) { box(2.25, .05, .42, M('#e9d5b7'), 0, y - .2, .02, shelf); let x = -1.05; while (x < 1.0) { const w = .07 + ((x * 100) % 7 + 7) % 7 * .012, h = .32 + ((x * 37) % 5 + 5) % 5 * .03; box(w, h, .3, M(['#e0202e', '#0ea5e9', '#facc15', '#16a34a', '#7c3aed', '#f97316', '#f1f5f9'][Math.floor((x + 2) * 13) % 7]), x + w / 2, y - .17 + h / 2, -.03, shelf); x += w + .015; } }
+  solid(-HW + 4.2, HD - .3, 2.5, .6); fade.push(shelf);
+  if (dec.has('reading')) { const rug = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), M('#ffffff', { map: ctex(512, 512, (g) => { for (let i = 7; i > 0; i--) { g.fillStyle = ['#fde68a', '#bae6fd', '#fecaca', '#bbf7d0', '#fde68a', '#bae6fd', '#fecaca'][i - 1]; g.beginPath(); g.arc(256, 256, i * 36, 0, 7); g.fill(); } }) })); rug.rotation.x = -Math.PI / 2; rug.position.set(-HW + 4, .012, HD - 2.4); rug.receiveShadow = true; RG.add(rug);
+    for (const [x, c] of [[-1, '#f97316'], [.9, '#0ea5e9']]) { const cu = new THREE.Mesh(new THREE.SphereGeometry(.32, 16, 10), M(c, { roughness: .9 })); cu.scale.set(1, .45, 1); cu.position.set(-HW + 4 + x, .14, HD - 2.4); cu.castShadow = true; RG.add(cu); } }
+  const pg = new THREE.Group(); pg.position.set(-HW + 1, 0, HD - 1.1); RG.add(pg); plantG = pg; const pot = new THREE.Mesh(new THREE.CylinderGeometry(.42, .32, .6, 24), M('#c2410c', { roughness: .6 })); pot.position.y = .3; pot.castShadow = true; pg.add(pot);
+  const soil = new THREE.Mesh(new THREE.CircleGeometry(.4, 24), M('#5b3a1e')); soil.rotation.x = -Math.PI / 2; soil.position.y = .59; pg.add(soil); leaves = new THREE.Group(); leaves.position.y = .6; pg.add(leaves); growPlant(plantInfo.stage); solid(-HW + 1, HD - 1.1, .95, .95); fade.push(pg);
+  const piano = new THREE.Group(); piano.position.set(HW - 5.2, 0, HD - .45); RG.add(piano); const pk = M('#111827', { roughness: .2, metalness: .3 });
+  box(1.7, 1.05, .55, pk, 0, .55, 0, piano); box(1.6, .06, .28, M('#f8fafc', { roughness: .3 }), 0, .8, -.38, piano); for (let i = 0; i < 10; i++) if (i % 7 !== 2 && i % 7 !== 6) box(.07, .05, .16, pk, -.72 + i * .16 + .08, .84, -.44, piano); box(1.7, .5, .05, pk, 0, 1.3, .2, piano); solid(HW - 5.2, HD - .45, 1.8, .9); fade.push(piano);
+  if (dec.has('gallery')) { const gx1 = -HW + 6, gx2 = HW - 6.8, ids = CFG.gallery || [], k = Math.min(ids.length || 4, Math.max(2, Math.floor((gx2 - gx1) / 1.2)));
+    for (let i = 0; i < k; i++) { const x = gx1 + (gx2 - gx1) * (i + .5) / k, y = i % 2 ? 2.4 : 2.0; box(1, .8, .04, M(TH.accent), x, y, HD - .03); const id = ids[i];
+      const mat = new THREE.MeshBasicMaterial({ color: '#ffffff' }); plane(.9, .7, mat, x, y, HD - .06, Math.PI);
+      if (id) new THREE.TextureLoader().load(TEACH ? `/file/${id}` : `/api/w/${encodeURIComponent(KEY)}/gimg/${id}`, t => { t.colorSpace = THREE.SRGBColorSpace; mat.map = t; mat.needsUpdate = true; });
+      else { mat.map = ctex(256, 200, (g, w, h) => { g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, w, h); g.fillStyle = '#94a3b8'; g.font = `600 22px ${FONT}`; g.textAlign = 'center'; g.fillText(T('ผลงานของเรา'), w / 2, h / 2); }); } }
+    const gt = ctex(512, 96, (g, w, h) => { g.fillStyle = TH.accent; rr(g, 0, 0, w, h, 20); g.fill(); g.fillStyle = '#fff'; g.font = `700 44px ${FONT}`; g.textAlign = 'center'; g.fillText('🖼️ ' + T('ผนังผลงานของเรา'), w / 2, 64); });
+    plane(1.8, .34, new THREE.MeshBasicMaterial({ map: gt, transparent: true }), (gx1 + gx2) / 2, 3.1, HD - .04, Math.PI); }
+  if (dec.has('calm')) { const cx = HW - 1.9, cz = HD - 1.9, cg = new THREE.Group(); cg.position.set(cx, 0, cz); RG.add(cg); fade.push(cg);
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(1.4, 40), M('#ddd6fe', { roughness: .95 })); rug.rotation.x = -Math.PI / 2; rug.position.y = .013; cg.add(rug);
+    for (const [x, z, c] of [[-.6, .2, '#a78bfa'], [.5, -.4, '#93c5fd'], [.4, .6, '#f9a8d4']]) { const bb = new THREE.Mesh(new THREE.SphereGeometry(.42, 18, 12), M(c, { roughness: 1 })); bb.scale.set(1, .6, 1); bb.position.set(x, .24, z); bb.castShadow = true; cg.add(bb); }
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.16, 16, 12), new THREE.MeshStandardMaterial({ color: '#fef3c7', emissive: '#fde68a', emissiveIntensity: 1.4 })); lamp.position.set(.95, .9, .9); cg.add(lamp); box(.04, .8, .04, metal, .95, .4, .9, cg);
+    plane(1.4, .44, new THREE.MeshBasicMaterial({ map: calmSignT, transparent: true }), HW - .03, 2.4, cz, -Math.PI / 2).material.userData.keep = 1;
+    acts.push({ k: 'breath', x: cx - .3, z: cz - .3, r: 1.7, label: 'มุมสงบใจ: หายใจช้า ๆ' }); }
+  if (dec.has('plants')) { potPlant(HW - .6, -HD + .6, .9); potPlant(-HW + .6, -HD + .6, .9); if (TH.plants >= 3) { potPlant(-HW + .6, 0, .8); potPlant(HW - .6, HD - 4, .8); } }
+  if (CFG.theme === 'creative') { const cols = ['#e0202e', '#facc15', '#16a34a', '#0ea5e9', '#8b5cf6', '#f97316']; for (let z = -HD + 2; z < HD - 1; z += 3) for (let x = -HW + .5; x < HW; x += .7) { const f = new THREE.Mesh(new THREE.ConeGeometry(.18, .34, 3), M(cols[Math.abs(Math.floor(x * 3 + z)) % 6])); f.position.set(x, 3.6, z); f.rotation.x = Math.PI; f.rotation.y = Math.PI / 6; RG.add(f); } }
+  solid(-HW + 1, HD - 1.1, .95, .95);
+  // จุดที่ใช้งานได้
+  const A = (o) => { acts.push(o); if (o.mesh) o.mesh.traverse(m => m.userData.act = o); return o; };
+  A({ k: 'board', x: 0, z: tz + 1, r: 2.2, mesh: board, label: 'ดูกระดาน' }); A({ k: 'mood', x: HW - 1.4, z: mz, r: 2, mesh: moodB, label: 'บอร์ดความรู้สึก' }); A({ k: 'star', x: HW - 1.4, z: sz, r: 2, mesh: starB, label: 'ดาวประจำสัปดาห์' });
+  A({ k: 'plant', x: -HW + 1.8, z: HD - 1.9, r: 1.6, mesh: pg, label: 'รดน้ำต้นไม้' }); A({ k: 'shelf', x: -HW + 4.2, z: HD - 1.1, r: 1.6, mesh: shelf, label: 'ชั้นหนังสือ' }); A({ k: 'piano', x: HW - 5.2, z: HD - 1.3, r: 1.6, mesh: piano, label: 'เล่นเปียโน' });
+  A({ k: 'bell', x: .8, z: tz + .9, r: 1.2, mesh: bell, label: 'กดกริ่ง' }); A({ k: 'globe', x: -.8, z: tz + .9, r: 1.2, mesh: globe, label: 'หมุนลูกโลก' }); if (!TEACH) A({ k: 'help', x: 0, z: tz + .9, r: 1, label: 'ขอความช่วยเหลือจากครู' });
+  A({ k: 'lights', x: HW - 1, z: dz + 1.3, r: 1.1, mesh: sw, label: 'เปิดปิดไฟ' }); A({ k: 'door', x: HW - .9, z: dz, r: .9, mesh: door, label: 'ออกจากห้อง' }); A({ k: 'ball', x: 0, z: 0, r: 1.1, mesh: ball, label: 'เตะบอล', dyn: () => ball.position });
+  fade.push(door); ball.position.set(-HW + 3, .22, 0); bv.set(0, 0, 0);
+  scene.background.set(TH.bg); hemi.intensity = TH.hemi; sun.intensity = TH.sun; setLights(lightsOn); drawBoard(); drawStar(); drawMoodBoard(); drawClock();
+};
+let FLOOR = null;
+
+// ---------- ตัวละคร: แต่งตัวได้ ท่าทางและสีหน้าแบบเรียลไทม์ ----------
+const SKIN = ['#fde2cf', '#f6cfb0', '#e8b48c', '#cf9468', '#a86b45'], HAIRC = ['#1b1512', '#3b2a20', '#6b4423', '#c89b5e', '#2f4f8f', '#d16ba5', '#6d4bb3'], TOPC = ['#e0202e', '#0ea5e9', '#16a34a', '#f59e0b', '#7c3aed', '#db2777', '#0f172a', '#f8fafc'];
+const LOOKS = { hr: ['สั้นเกรียน', 'สั้นมีหน้าม้า', 'ยาวตรง', 'บ็อบ', 'แกละสองข้าง', 'หางม้า', 'ตั้งชี้', 'หยิกฟู'], top: { uni: 'ชุดนักเรียน', pe: 'ชุดพละ', scout: 'ชุดลูกเสือ', hoodie: 'เสื้อฮู้ด', tee: 'เสื้อยืด' }, bot: { shorts: 'กางเกงขาสั้น', pants: 'กางเกงขายาว', skirt: 'กระโปรง' },
+  acc: { none: ['ไม่ใส่', 0], glasses: ['แว่นตา', 0], cap: ['หมวกแก๊ป', 0], band: ['ที่คาดผม', 0], bow: ['โบว์', 0], flower: ['มงกุฎดอกคำแสด', 2], cat: ['หูแมว', 3], phones: ['หูฟัง', 4], crown: ['มงกุฎทอง', 5] }, g: { m: 'ชาย', f: 'หญิง', x: 'ไม่ระบุ' } };
+// สีหน้า: วาดลงผืนผ้าใบแล้วแปะหน้าศีรษะ
+const faceCache = new Map();
+const faceTex = (ex, blink) => { const k = ex + (blink ? '_b' : ''); if (faceCache.has(k)) return faceCache.get(k);
+  const t = ctex(256, 256, (g) => { g.lineCap = 'round'; g.lineJoin = 'round'; const L = 88, Rx = 168, Y = 118, ink = '#2b1d16';
+    const eye = (x, kind) => { g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = 9;
+      if (kind === 'closed' || blink) { g.beginPath(); g.moveTo(x - 16, Y + 2); g.quadraticCurveTo(x, Y + 10, x + 16, Y + 2); g.stroke(); return; }
+      if (kind === 'arc') { g.beginPath(); g.moveTo(x - 17, Y + 8); g.quadraticCurveTo(x, Y - 12, x + 17, Y + 8); g.stroke(); return; }
+      if (kind === 'heart') { g.fillStyle = '#e0202e'; g.beginPath(); g.moveTo(x, Y + 16); g.bezierCurveTo(x - 30, Y - 4, x - 12, Y - 24, x, Y - 8); g.bezierCurveTo(x + 12, Y - 24, x + 30, Y - 4, x, Y + 16); g.fill(); return; }
+      if (kind === 'line') { g.beginPath(); g.moveTo(x - 15, Y + 2); g.lineTo(x + 15, Y + 2); g.stroke(); return; }
+      const big = kind === 'big'; g.beginPath(); g.ellipse(x, Y, big ? 17 : 13, big ? 22 : 18, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 5, Y - 7, big ? 6 : 5, 0, 7); g.fill(); g.beginPath(); g.arc(x - 5, Y + 6, 2.5, 0, 7); g.fill(); };
+    const brow = (x, a, dy = 0) => { g.strokeStyle = ink; g.lineWidth = 7; g.beginPath(); g.moveTo(x - 16, Y - 34 + dy + a * 8); g.lineTo(x + 16, Y - 34 + dy - a * 8); g.stroke(); };
+    const blush = (o = .45) => { g.fillStyle = `rgba(251,113,133,${o})`; for (const x of [L - 26, Rx + 26]) { g.beginPath(); g.ellipse(x, Y + 34, 20, 11, 0, 0, 7); g.fill(); } };
+    const mouth = kind => { g.strokeStyle = '#7f1d1d'; g.fillStyle = '#9f1239'; g.lineWidth = 7; const mx = 128, my = 176;
+      if (kind === 'smile') { g.beginPath(); g.moveTo(mx - 20, my - 4); g.quadraticCurveTo(mx, my + 14, mx + 20, my - 4); g.stroke(); }
+      else if (kind === 'open') { g.beginPath(); g.moveTo(mx - 26, my - 8); g.quadraticCurveTo(mx, my + 34, mx + 26, my - 8); g.closePath(); g.fill(); g.fillStyle = '#fb7185'; g.beginPath(); g.ellipse(mx, my + 10, 11, 6, 0, 0, 7); g.fill(); }
+      else if (kind === 'o') { g.beginPath(); g.ellipse(mx, my + 2, 11, 14, 0, 0, 7); g.fill(); }
+      else if (kind === 'frown') { g.beginPath(); g.moveTo(mx - 20, my + 8); g.quadraticCurveTo(mx, my - 8, mx + 20, my + 8); g.stroke(); }
+      else if (kind === 'flat') { g.beginPath(); g.moveTo(mx - 16, my + 2); g.lineTo(mx + 16, my + 2); g.stroke(); }
+      else if (kind === 'wave') { g.beginPath(); g.moveTo(mx - 20, my); for (let i = 0; i < 4; i++) g.quadraticCurveTo(mx - 15 + i * 10, my + (i % 2 ? 8 : -8), mx - 10 + i * 10, my); g.stroke(); }
+      else if (kind === 'side') { g.beginPath(); g.moveTo(mx - 4, my + 2); g.quadraticCurveTo(mx + 12, my + 8, mx + 24, my - 4); g.stroke(); } };
+    const F = { neutral: () => { eye(L); eye(Rx); mouth('smile'); blush(.25); }, happy: () => { eye(L, 'arc'); eye(Rx, 'arc'); mouth('open'); blush(); }, laugh: () => { eye(L, 'closed'); eye(Rx, 'closed'); brow(L, -.4, 4); brow(Rx, .4, 4); mouth('open'); blush(.55); },
+      love: () => { eye(L, 'heart'); eye(Rx, 'heart'); mouth('open'); blush(.6); }, wow: () => { eye(L, 'big'); eye(Rx, 'big'); brow(L, 0, -10); brow(Rx, 0, -10); mouth('o'); }, wink: () => { eye(L, 'arc'); eye(Rx); mouth('smile'); blush(); },
+      sad: () => { eye(L); eye(Rx); brow(L, .6); brow(Rx, -.6); mouth('frown'); }, cry: () => { eye(L, 'closed'); eye(Rx, 'closed'); brow(L, .6); brow(Rx, -.6); mouth('frown'); g.fillStyle = 'rgba(56,189,248,.85)'; for (const x of [L, Rx]) { g.beginPath(); g.ellipse(x, Y + 34, 7, 18, 0, 0, 7); g.fill(); } },
+      sleepy: () => { eye(L, 'line'); eye(Rx, 'line'); mouth('o'); }, angry: () => { eye(L); eye(Rx); brow(L, -.8, 6); brow(Rx, .8, 6); mouth('flat'); }, shy: () => { eye(L, 'arc'); eye(Rx, 'arc'); mouth('wave'); blush(.8); }, think: () => { eye(L); eye(Rx); brow(L, 0, -6); brow(Rx, .3, 2); mouth('side'); } };
+    (F[ex] || F.neutral)(); });
+  faceCache.set(k, t); return t; };
+const EXPR = { wave: 'happy', wai: 'happy', bow: 'neutral', clap: 'happy', cheer: 'laugh', thumbs: 'wink', heart: 'love', laugh: 'laugh', think: 'think', hand: 'happy', point: 'happy', shrug: 'think', jump: 'happy', dance: 'happy', dance2: 'laugh', sad: 'sad', cry: 'cry', shy: 'shy', wow: 'wow', sleep: 'sleepy' };
+const moodFace = m => ({ 1: 'happy', 2: 'neutral', 3: 'neutral', 4: 'sad', 5: 'sad' }[m] || 'neutral');
+// ภาพหัวสัตว์เลี้ยง (ตัวละครที่ฟักได้) ลอยข้างตัว
+const petCache = new Map(), petTex = new Map();
+const petCanvas = code => { if (!headImg.complete || !headImg.naturalWidth) return null; const key = code || 'c1'; if (petCache.has(key)) return petCache.get(key);
+  const c = document.createElement('canvas'); c.width = 262; c.height = 233; const g = c.getContext('2d'), ch = code === 'teacher' ? GM.byCode('c12') : GM.byCode(code); if (ch.f && 'filter' in g) g.filter = ch.f; g.drawImage(headImg, 0, 0, 262, 233); g.filter = 'none'; petCache.set(key, c);
+  if (ch.acc) { const svg = (GM.head(ch.code, 10).match(/<svg class="kc-acc"[\s\S]*?<\/svg>/) || [''])[0].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/ class="kc-acc"| aria-hidden="true"/g, ''); const im = new Image(); im.onload = () => { g.drawImage(im, 0, 0, 262, 233); if (petTex.get(key)) petTex.get(key).needsUpdate = true; }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }
   return c; };
-const petTex = new Map(); const petTexture = code => { const k = code || 'c1'; if (petTex.has(k)) return petTex.get(k); const c = petCanvas(code); if (!c) return null; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; petTex.set(k, t); return t; };
+const petTexture = code => { const k = code || 'c1'; if (petTex.has(k)) return petTex.get(k); const c = petCanvas(code); if (!c) return null; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; petTex.set(k, t); return t; };
 const sprite = (tex, h) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })); const a = tex.image.width / tex.image.height; s.scale.set(h * a, h, 1); return s; };
-const tagTex = p => ctex(512, 120, (g, w, h) => { g.font = `600 46px ${FONT}`; const txt = p.teacher ? tname(p.name) : `${p.no}. ${p.name}`, lv = p.teacher ? '' : `Lv.${p.lv || 1}`; g.font = `600 46px ${FONT}`; const tw = Math.min(400, g.measureText(txt).width), lw = lv ? 96 : 0, bw = tw + lw + 56, x = (w - bw) / 2;
+const tagTex = p => ctex(512, 120, (g, w) => { const txt = p.teacher ? tname(p.name) : `${p.no}. ${p.name}`, lv = p.teacher ? '' : `Lv.${p.lv || 1}`; g.font = `600 46px ${FONT}`; const tw = Math.min(400, g.measureText(txt).width), bw = tw + (lv ? 96 : 0) + 56, x = (w - bw) / 2;
   rr(g, x, 14, bw, 84, 42); g.fillStyle = p.teacher ? 'rgba(254,243,199,.96)' : p.id === myId ? 'rgba(224,242,254,.96)' : 'rgba(255,255,255,.92)'; g.fill(); g.lineWidth = 5; g.strokeStyle = p.teacher ? '#f59e0b' : p.id === myId ? '#0ea5e9' : '#cbd5e1'; g.stroke();
   g.fillStyle = '#0b2545'; g.fillText(txt, x + 28, 72, 400); if (lv) { rr(g, x + 28 + tw + 12, 34, 84, 44, 22); g.fillStyle = '#fde68a'; g.fill(); g.fillStyle = '#7c2d12'; g.font = `700 28px ${FONT}`; g.fillText(lv, x + 28 + tw + 22, 66); } });
-const emojiTex = (e, size = 128) => ctex(size, size, (g, w, h) => { g.font = `${Math.round(size * .78)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, w / 2, h / 2 + 6); });
+const emojiCache = new Map(); const emojiTex = (e, size = 128) => { const k = e + size; if (!emojiCache.has(k)) emojiCache.set(k, ctex(size, size, (g, w, h) => { g.font = `${Math.round(size * .78)}px ${EMOJI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, w / 2, h / 2 + 6); })); return emojiCache.get(k); };
 const bubbleTex = (text, teacher) => { const c = document.createElement('canvas').getContext('2d'); c.font = `500 40px ${FONT}`; const lines = wrap(c, text, 560).slice(0, 3), w = Math.min(640, Math.max(...lines.map(l => c.measureText(l).width)) + 60), h = lines.length * 52 + 56;
   return ctex(w, h + 24, (g) => { rr(g, 4, 4, w - 8, h - 8, 30); g.fillStyle = teacher ? '#fffbeb' : '#ffffff'; g.fill(); g.lineWidth = 5; g.strokeStyle = teacher ? '#f59e0b' : '#7dd3fc'; g.stroke(); g.beginPath(); g.moveTo(w / 2 - 18, h - 6); g.lineTo(w / 2, h + 20); g.lineTo(w / 2 + 18, h - 6); g.fillStyle = teacher ? '#fffbeb' : '#fff'; g.fill(); g.fillStyle = '#0b2545'; g.font = `500 40px ${FONT}`; lines.forEach((l, i) => g.fillText(l, 30, 66 + i * 52)); }); };
-const SKIN = ['#f9d7bd', '#f0c6a2', '#e0ae84', '#c98d5f'], HAIR = ['#1f1a17', '#2b1f19', '#3b2a20', '#111827'], ACC = ['#e0202e', '#0ea5e9', '#f59e0b', '#16a34a', '#7c3aed', '#db2777'];
-const geo = { torso: new THREE.CapsuleGeometry(.25, .3, 6, 14), limb: new THREE.CapsuleGeometry(.075, .32, 4, 8), leg: new THREE.CapsuleGeometry(.09, .3, 4, 8), head: new THREE.SphereGeometry(.31, 28, 20), hair: new THREE.SphereGeometry(.33, 28, 16, 0, Math.PI * 2, 0, Math.PI * .55), eye: new THREE.SphereGeometry(.045, 12, 8), cheek: new THREE.CircleGeometry(.045, 16), mouth: new THREE.TorusGeometry(.05, .014, 6, 14, Math.PI), shoe: new THREE.BoxGeometry(.14, .08, .22), tie: new THREE.BoxGeometry(.08, .2, .03), hit: new THREE.BoxGeometry(.8, 1.9, .8) };
-const blobT = ctex(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(11,37,69,.35)'); gr.addColorStop(1, 'rgba(11,37,69,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
+const GEO = { head: new THREE.SphereGeometry(.3, 32, 22), face: new THREE.SphereGeometry(.303, 32, 20, Math.PI / 2 - .95, 1.9, Math.PI / 2 - .78, 1.45), hair: new THREE.SphereGeometry(.322, 28, 16, 0, Math.PI * 2, 0, Math.PI * .5), torso: new THREE.CapsuleGeometry(.22, .3, 6, 16), upper: new THREE.CapsuleGeometry(.065, .17, 4, 10), fore: new THREE.CapsuleGeometry(.058, .17, 4, 10), hand: new THREE.SphereGeometry(.068, 12, 10), thigh: new THREE.CapsuleGeometry(.085, .2, 4, 10), shin: new THREE.CapsuleGeometry(.075, .2, 4, 10), shoe: new THREE.BoxGeometry(.13, .08, .22), hit: new THREE.BoxGeometry(.8, 1.9, .8) };
+// โครงตัวละคร: ข้อต่อไหล่ ศอก สะโพก เข่า หมุนได้ เพื่อทำท่าทางเหมือนคนจริง
+const buildBody = (p, look) => { const L = look || {}, teacher = !!p.teacher, body = new THREE.Group(), sc = teacher ? 1.1 : 1, fem = L.g === 'f', masc = L.g === 'm';
+  const skin = M(SKIN[L.sk ?? 1], { roughness: .55 }), hairM = M(HAIRC[L.hc ?? 0], { roughness: .5 }), tc = TOPC[L.tc ?? 1];
+  const topCol = { uni: '#ffffff', pe: tc, scout: '#b59b6d', hoodie: tc, tee: tc }[L.top || 'uni'], botCol = L.top === 'scout' ? '#8b7448' : L.top === 'pe' ? '#1e293b' : '#1f2a44';
+  const shirt = M(teacher && L.top === 'uni' ? '#1e3a8a' : topCol, { roughness: .6 }), pants = M(botCol, { roughness: .7 }), shoeM = M('#0f172a', { roughness: .5 }), sock = M('#ffffff');
+  body.scale.setScalar(sc); const J = {};
+  const torso = new THREE.Mesh(GEO.torso, shirt); torso.position.y = .87; torso.scale.set(masc ? 1.08 : fem ? .94 : 1, 1, .9); torso.castShadow = true; body.add(torso);
+  if (L.top === 'uni' || !L.top) { const col = new THREE.Mesh(new THREE.TorusGeometry(.12, .025, 6, 16, Math.PI), M('#ffffff')); col.position.set(0, 1.1, .1); col.rotation.set(Math.PI / 2.4, 0, Math.PI); body.add(col);
+    if (fem) { const bow = new THREE.Mesh(new THREE.ConeGeometry(.06, .12, 4), M('#1e3a8a')); bow.position.set(0, 1.06, .21); bow.rotation.z = Math.PI / 2; body.add(bow); const b2 = bow.clone(); b2.rotation.z = -Math.PI / 2; b2.position.x = .0; body.add(b2); }
+    else { const tie = new THREE.Mesh(new THREE.BoxGeometry(.05, .16, .02), M(teacher ? '#e0202e' : '#1e3a8a')); tie.position.set(0, .98, .215); body.add(tie); }
+    const em = new THREE.Mesh(new THREE.CircleGeometry(.03, 12), M('#0ea5e9')); em.position.set(.1, 1.0, .21); body.add(em); }
+  if (L.top === 'scout') { const sc2 = new THREE.Mesh(new THREE.ConeGeometry(.12, .22, 3), M('#dc2626')); sc2.position.set(0, 1.0, .19); sc2.rotation.set(-.2, 0, Math.PI); body.add(sc2); }
+  if (L.top === 'hoodie') { const hood = new THREE.Mesh(new THREE.SphereGeometry(.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), shirt); hood.position.set(0, 1.1, -.17); hood.rotation.x = -1.2; body.add(hood); }
+  if (L.top === 'pe') { const st = new THREE.Mesh(new THREE.TorusGeometry(.225, .015, 6, 24), M('#ffffff')); st.position.y = .98; st.rotation.x = Math.PI / 2; body.add(st); }
+  // ขา
+  const leg = side => { const hip = new THREE.Group(); hip.position.set(side * .1, .62, 0); body.add(hip); const th = new THREE.Mesh(GEO.thigh, L.bot === 'pants' ? pants : L.bot === 'shorts' ? pants : skin); th.position.y = -.14; th.castShadow = true; hip.add(th);
+    if (L.bot === 'shorts') { th.scale.set(1.15, .75, 1.15); th.position.y = -.1; const sk2 = new THREE.Mesh(GEO.thigh, skin); sk2.scale.set(.85, .6, .85); sk2.position.y = -.2; hip.add(sk2); }
+    const knee = new THREE.Group(); knee.position.y = -.29; hip.add(knee); const sh = new THREE.Mesh(GEO.shin, L.bot === 'pants' ? pants : skin); sh.position.y = -.14; sh.castShadow = true; knee.add(sh);
+    if (L.bot !== 'pants') { const so = new THREE.Mesh(new THREE.CylinderGeometry(.078, .078, .1, 10), sock); so.position.y = -.25; knee.add(so); }
+    const shoe = new THREE.Mesh(GEO.shoe, shoeM); shoe.position.set(0, -.31, .04); shoe.castShadow = true; knee.add(shoe); return [hip, knee]; };
+  [J.hipP, J.kneeP] = leg(1); [J.hipN, J.kneeN] = leg(-1);
+  if (L.bot === 'skirt') { const sk = new THREE.Mesh(new THREE.CylinderGeometry(.2, .32, .3, 18, 1, true), M('#1e3a8a', { side: THREE.DoubleSide, roughness: .8 })); sk.position.y = .56; sk.castShadow = true; body.add(sk); }
+  else { const pv = new THREE.Mesh(new THREE.CylinderGeometry(.21, .2, .14, 16), pants); pv.position.y = .63; body.add(pv); }
+  // แขน
+  const arm = side => { const sh = new THREE.Group(); sh.position.set(side * (masc ? .3 : .27), 1.07, 0); body.add(sh); const up = new THREE.Mesh(GEO.upper, shirt); up.position.y = -.12; up.castShadow = true; sh.add(up);
+    const el = new THREE.Group(); el.position.y = -.25; sh.add(el); const fo = new THREE.Mesh(GEO.fore, L.top === 'hoodie' || teacher ? shirt : skin); fo.position.y = -.11; fo.castShadow = true; el.add(fo); const hd = new THREE.Mesh(GEO.hand, skin); hd.position.y = -.24; el.add(hd);
+    const th = new THREE.Mesh(new THREE.CapsuleGeometry(.02, .05, 3, 6), skin); th.position.set(side * -.05, -.2, .03); th.visible = false; el.add(th); return [sh, el, th]; };
+  [J.shP, J.elP, J.thumbP] = arm(1); [J.shN, J.elN] = arm(-1);
+  // ศีรษะ ใบหน้า ผม เครื่องประดับ
+  const head = new THREE.Group(); head.position.y = 1.47; body.add(head); J.head = head; const hm = new THREE.Mesh(GEO.head, skin); hm.castShadow = true; head.add(hm);
+  for (const x of [-.29, .29]) { const ear = new THREE.Mesh(new THREE.SphereGeometry(.06, 10, 8), skin); ear.position.set(x, -.02, 0); head.add(ear); }
+  const faceM = new THREE.MeshBasicMaterial({ map: faceTex('neutral'), transparent: true, depthWrite: false }); faceM.userData.keep = 1; const face = new THREE.Mesh(GEO.face, faceM); face.renderOrder = 2; head.add(face); J.face = face;
+  const hr = L.hr ?? 1, cap = new THREE.Mesh(GEO.hair, hairM); cap.rotation.x = -.32; cap.position.set(0, .03, -.03); cap.castShadow = true; head.add(cap);
+  const hb = (geo, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0) => { const m = new THREE.Mesh(geo, hairM); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; m.castShadow = true; head.add(m); return m; };
+  if (hr === 1 || hr === 3 || hr === 2) hb(new THREE.SphereGeometry(.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0, .13, .17, 1.35, .55, .7, .6);
+  if (hr === 2) hb(new THREE.BoxGeometry(.56, .6, .14), 0, -.18, -.22, 1, 1, 1, .08);
+  if (hr === 3) { hb(new THREE.SphereGeometry(.2, 14, 10), -.22, -.08, -.02, .7, 1.1, 1); hb(new THREE.SphereGeometry(.2, 14, 10), .22, -.08, -.02, .7, 1.1, 1); hb(new THREE.SphereGeometry(.24, 14, 10), 0, -.06, -.16, 1.2, 1, .8); }
+  if (hr === 4) for (const x of [-.34, .34]) { hb(new THREE.SphereGeometry(.09, 10, 8), x, .08, -.06); hb(new THREE.CapsuleGeometry(.08, .26, 4, 8), x * 1.08, -.16, -.08); }
+  if (hr === 5) { hb(new THREE.SphereGeometry(.08, 10, 8), 0, .12, -.3); hb(new THREE.CapsuleGeometry(.08, .34, 4, 8), 0, -.12, -.36, 1, 1, 1, .25); }
+  if (hr === 6) for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; const s = hb(new THREE.ConeGeometry(.07, .2, 6), Math.cos(a) * .15, .3, Math.sin(a) * .15 - .03); s.rotation.set(Math.sin(a) * .5, 0, -Math.cos(a) * .5); }
+  if (hr === 7) for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, b = (i % 3) * .3; hb(new THREE.SphereGeometry(.1, 10, 8), Math.cos(a) * .27 * Math.cos(b), .12 + Math.sin(b) * .2, Math.sin(a) * .27 * Math.cos(b) - .04); }
+  if (hr === 0) cap.scale.set(.98, .9, .98);
+  const accM = c => M(c, { roughness: .4, metalness: c === '#facc15' ? .7 : 0 }), acc = L.acc || 'none';
+  if (acc === 'glasses') { const gm = M('#0f172a'); for (const x of [-.1, .1]) { const r = new THREE.Mesh(new THREE.TorusGeometry(.065, .012, 6, 18), gm); r.position.set(x, .01, .3); head.add(r); } const br = new THREE.Mesh(new THREE.BoxGeometry(.06, .012, .012), gm); br.position.set(0, .03, .31); head.add(br); }
+  if (acc === 'cap') { const c1 = new THREE.Mesh(new THREE.SphereGeometry(.325, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), accM(tc)); c1.position.y = .05; head.add(c1); const brim = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .02, 20, 1, false, -Math.PI / 2, Math.PI), accM(tc)); brim.position.set(0, .07, .26); head.add(brim); }
+  if (acc === 'band') { const b = new THREE.Mesh(new THREE.TorusGeometry(.3, .025, 6, 30, Math.PI), accM(tc)); b.position.set(0, .06, -.02); b.rotation.set(0, Math.PI / 2, Math.PI / 2 - .2); head.add(b); }
+  if (acc === 'bow') for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.ConeGeometry(.07, .14, 4), accM('#f472b6')); c.position.set(.18 + s * .07, .27, .05); c.rotation.z = s * Math.PI / 2; head.add(c); }
+  if (acc === 'flower') for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, f = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), accM(i % 2 ? '#e0202e' : '#f97316')); f.position.set(Math.cos(a) * .25, .2, Math.sin(a) * .25 - .02); head.add(f); }
+  if (acc === 'cat') for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(.08, .16, 4), accM(HAIRC[L.hc ?? 0])); e.position.set(s * .17, .3, -.02); e.rotation.z = -s * .3; head.add(e); const i2 = new THREE.Mesh(new THREE.ConeGeometry(.045, .1, 4), accM('#fda4af')); i2.position.set(s * .17, .29, .01); i2.rotation.z = -s * .3; head.add(i2); }
+  if (acc === 'phones') { const b = new THREE.Mesh(new THREE.TorusGeometry(.31, .022, 6, 24, Math.PI), accM('#0f172a')); b.rotation.z = 0; b.position.y = .02; head.add(b); for (const s of [-1, 1]) { const cp = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, .06, 14), accM(tc)); cp.rotation.z = Math.PI / 2; cp.position.set(s * .31, .0, 0); head.add(cp); } }
+  if (acc === 'crown') { const cr = new THREE.Mesh(new THREE.CylinderGeometry(.16, .14, .1, 6, 1, true), accM('#facc15')); cr.position.y = .32; head.add(cr); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, sp = new THREE.Mesh(new THREE.ConeGeometry(.03, .08, 4), accM('#facc15')); sp.position.set(Math.cos(a) * .15, .4, Math.sin(a) * .15); head.add(sp); } }
+  if (teacher && acc === 'none') { const gm = M('#0f172a'); for (const x of [-.1, .1]) { const r = new THREE.Mesh(new THREE.TorusGeometry(.065, .012, 6, 18), gm); r.position.set(x, .01, .3); head.add(r); } }
+  J.body = body; J.sc = sc; return J; };
+Object.values(GEO).forEach(g => g.userData.shared = 1);
 const people = new Map(), hits = [];
-const makeAv = p => { const s = p.teacher ? 3 : (p.no || 1) * 7 + 3, g = new THREE.Group(), body = new THREE.Group(); g.add(body); const sc = p.teacher ? 1.12 : 1; body.scale.setScalar(sc);
-  const shirt = M(p.teacher ? '#1e3a8a' : '#ffffff', { roughness: .6 }), pants = M(p.teacher ? '#334155' : '#1f2a44'), skin = M(SKIN[s % 4], { roughness: .55 }), hair = M(HAIR[s % 4], { roughness: .5 }), acc = M(p.teacher ? '#f59e0b' : ACC[s % 6]);
-  const torso = new THREE.Mesh(geo.torso, shirt); torso.position.y = .82; torso.castShadow = true; body.add(torso); const tie = new THREE.Mesh(geo.tie, acc); tie.position.set(0, .95, .245); body.add(tie);
-  const mk = (gm, mat, x, y, pivotY, ox = 0) => { const pv = new THREE.Group(); pv.position.set(x, pivotY, 0); const m = new THREE.Mesh(gm, mat); m.position.set(ox, y - pivotY, 0); m.castShadow = true; pv.add(m); body.add(pv); return pv; };
-  const legL = mk(geo.leg, pants, -.11, .3, .56), legR = mk(geo.leg, pants, .11, .3, .56); for (const l of [legL, legR]) { const sh = new THREE.Mesh(geo.shoe, M('#0f172a')); sh.position.set(0, -.5, .04); l.add(sh); }
-  const armL = mk(geo.limb, shirt, -.33, .82, 1.02), armR = mk(geo.limb, shirt, .33, .82, 1.02); for (const a of [armL, armR]) { const h = new THREE.Mesh(new THREE.SphereGeometry(.07, 10, 8), skin); h.position.y = -.42; a.add(h); }
-  const head = new THREE.Group(); head.position.y = 1.4; body.add(head); const hm = new THREE.Mesh(geo.head, skin); hm.castShadow = true; head.add(hm);
-  const hr = new THREE.Mesh(geo.hair, hair); hr.rotation.x = -.35; hr.position.set(0, .03, -.02); head.add(hr); if (s % 3 === 1) { const bun = new THREE.Mesh(new THREE.SphereGeometry(.12, 12, 10), hair); bun.position.set(0, .2, -.26); head.add(bun); }
-  if (s % 3 === 2) for (const x of [-.27, .27]) { const t = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), hair); t.position.set(x, -.05, -.12); head.add(t); }
-  for (const x of [-.1, .1]) { const e = new THREE.Mesh(geo.eye, M('#111827', { roughness: .2 })); e.position.set(x, .02, .28); head.add(e); const hl = new THREE.Mesh(new THREE.SphereGeometry(.013, 6, 6), new THREE.MeshBasicMaterial({ color: '#fff' })); hl.position.set(x + .015, .04, .32); head.add(hl); const ck = new THREE.Mesh(geo.cheek, new THREE.MeshBasicMaterial({ color: '#fda4af', transparent: true, opacity: .7 })); ck.position.set(x * 1.7, -.07, .265); head.add(ck); }
-  const mouth = new THREE.Mesh(geo.mouth, M('#9f1239')); mouth.rotation.z = Math.PI; mouth.position.set(0, -.09, .29); head.add(mouth);
-  if (p.teacher) { const gl = new THREE.Mesh(new THREE.TorusGeometry(.07, .012, 6, 16), M('#0f172a')); for (const x of [-.1, .1]) { const q = gl.clone(); q.position.set(x, .02, .3); head.add(q); } }
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = .01; g.add(blob);
-  const tag = sprite(tagTex(p), .3); tag.position.y = 2.05 * sc; g.add(tag);
-  let pet = null; const pt = petTexture(p.teacher ? 'teacher' : p.pet); if (pt && (p.pet || p.teacher)) { pet = sprite(pt, .42); pet.position.set(.6, 1.5, 0); g.add(pet); }
-  const hb = new THREE.Mesh(geo.hit, new THREE.MeshBasicMaterial({ visible: false })); hb.position.y = .95; hb.userData.pid = p.id; g.add(hb); hits.push(hb);
+const makeAv = p => { const g = new THREE.Group(); const J = buildBody(p, p.look);
+  g.add(J.body); const blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = .01; g.add(blob);
+  const tag = sprite(tagTex(p), .3); tag.position.y = 2.08 * J.sc; g.add(tag);
+  let pet = null; const pt = petTexture(p.teacher ? 'teacher' : p.pet); if (pt && (p.pet || p.teacher)) { pet = sprite(pt, .42); pet.position.set(.62, 1.55, 0); g.add(pet); }
+  const hb = new THREE.Mesh(GEO.hit, new THREE.MeshBasicMaterial({ visible: false })); hb.position.y = .95; hb.userData.pid = p.id; g.add(hb); hits.push(hb);
   g.position.set(p.x, 0, p.z); g.rotation.y = p.ry || 0; scene.add(g);
-  return { p, g, body, legs: [legL, legR], arms: [armL, armR], head, tag, pet, hb, tgt: new THREE.Vector3(p.x, 0, p.z), ry: p.ry || 0, a: p.a || 'idle', ph: Math.random() * 6, emo: null, emT: 0, bub: null, bubT: 0, mood: null, fx: [] }; };
-const setMood = (av, m) => { if (av.mood) { av.g.remove(av.mood); av.mood = null; } if (!m) return; av.mood = sprite(emojiTex(GM.MOOD[m][0]), .34); av.mood.position.y = 2.42 * (av.p.teacher ? 1.12 : 1); av.g.add(av.mood); };
+  return { p, g, J, tag, pet, hb, tgt: new THREE.Vector3(p.x, 0, p.z), ry: p.ry || 0, a: p.a || 'idle', ph: Math.random() * 6, emo: null, emK: null, emT: 0, emDur: 0, face: null, faceT: 0, blinkT: 2 + Math.random() * 3, bub: null, bubT: 0, mood: null, pose: {} }; };
+const restyle = (av, look) => { av.p.look = look; av.g.remove(av.J.body); dispose(av.J.body); av.J = buildBody(av.p, look); av.g.add(av.J.body); av.pose = {}; };
+const setMood = (av, m) => { if (av.mood) { av.g.remove(av.mood); av.mood = null; } av.moodV = m || null; if (!m) return; av.mood = sprite(emojiTex(GM.MOOD[m][0]), .34); av.mood.position.y = 2.45 * av.J.sc; av.g.add(av.mood); };
 const addP = p => { if (people.has(p.id)) return people.get(p.id); const av = makeAv(p); people.set(p.id, av); const m = MOODS.find(x => x.id === p.id); if (m) setMood(av, m.mood); return av; };
-const delP = id => { const av = people.get(id); if (!av) return; scene.remove(av.g); hits.splice(hits.indexOf(av.hb), 1); people.delete(id); };
+const delP = id => { const av = people.get(id); if (!av) return; scene.remove(av.g); dispose(av.g); hits.splice(hits.indexOf(av.hb), 1); people.delete(id); };
 const online = () => { $('#online').textContent = T('ออนไลน์') + ' ' + people.size; };
-const bubble = (id, text, teacher) => { const av = people.get(id); if (!av) return; if (av.bub) av.g.remove(av.bub); av.bub = sprite(bubbleTex(text, teacher), .5); av.bub.position.y = 2.62 * (av.p.teacher ? 1.12 : 1) + (av.mood ? .3 : 0); av.g.add(av.bub); av.bubT = 6; };
-const emote = (id, e) => { const av = people.get(id); if (!av) return; if (av.emo) av.g.remove(av.emo); av.emo = sprite(emojiTex(GM.EMO[e]?.[0] || '✨'), .6); av.emo.position.y = 2.9; av.g.add(av.emo); av.emK = e; av.emT = 2.6; if (e === 'heart') hearts(av.g.position, av.g.position); };
-// อนุภาค: หัวใจและประกายดาว
+const bubble = (id, text, teacher) => { const av = people.get(id); if (!av) return; if (av.bub) av.g.remove(av.bub); av.bub = sprite(bubbleTex(text, teacher), .5); av.bub.position.y = 2.66 * av.J.sc + (av.mood ? .3 : 0); av.g.add(av.bub); av.bubT = 6; };
+const emote = (id, e) => { const av = people.get(id); if (!av) return; const face = e.startsWith('f_'); const em = face ? GM.FACE[e] : GM.EMO[e];
+  if (av.emo) av.g.remove(av.emo); av.emo = sprite(emojiTex(em?.[0] || '✨'), .55); av.emo.position.y = 2.95; av.g.add(av.emo); av.emoT = 2.4;
+  if (face) { av.face = e.slice(2); av.faceT = 7; } else { av.emK = e; av.emT = 0; av.emDur = /dance/.test(e) ? 7 : e === 'sleep' ? 6 : 3.2; av.face = EXPR[e]; av.faceT = av.emDur; }
+  if (e === 'heart' || e === 'f_love') burst(av.g.position, '💖', 6); if (e === 'cheer') burst(av.g.position, '🎉', 8); if (e === 'sleep') burst(av.g.position, '💤', 3); };
+// อนุภาค
 const parts = [];
-const burst = (pos, e, n = 10) => { const tx = emojiTex(e, 64); for (let i = 0; i < n; i++) { const s = sprite(tx, .28); s.position.set(pos.x, 1.4, pos.z); scene.add(s); parts.push({ s, v: new THREE.Vector3((Math.random() - .5) * 2.4, 2 + Math.random() * 1.6, (Math.random() - .5) * 2.4), t: 1.4 }); } };
+const burst = (pos, e, n = 10) => { const tx = emojiTex(e, 64); for (let i = 0; i < n; i++) { const s = sprite(tx, .28); s.position.set(pos.x, 1.5, pos.z); scene.add(s); parts.push({ s, v: new THREE.Vector3((Math.random() - .5) * 2.4, 2 + Math.random() * 1.6, (Math.random() - .5) * 2.4), t: 1.4 }); } };
 const hearts = (from, to) => { const tx = emojiTex('💖', 64); for (let i = 0; i < 7; i++) { const s = sprite(tx, .3); s.position.set(from.x, 1.5, from.z); scene.add(s); parts.push({ s, from: from.clone(), to: to.clone(), t: 1.4 + i * .08, T: 1.4 + i * .08, arc: 1 + Math.random() }); } };
 
+// ---------- ท่าทาง: คำนวณท่าเป้าหมายแล้วค่อย ๆ เปลี่ยน ให้นุ่มนวลเหมือนคนจริง ----------
+const S = Math.sin, PI = Math.PI;
+const poseOf = (av, moving, run, t) => { const P = { shPx: 0, shPz: .08, elP: -.15, shNx: 0, shNz: -.08, elN: -.15, hipP: 0, kneeP: 0, hipN: 0, kneeN: 0, bx: 0, by: 0, bz: 0, lift: 0, hx: 0, hy: 0, hz: 0, thumb: 0 };
+  const ph = av.ph, br = S(performance.now() / 900 + ph) * .02;
+  if (av.a === 'sit') { Object.assign(P, { hipP: -1.45, hipN: -1.45, kneeP: 1.45, kneeN: 1.45, lift: -.17, shPx: -.75, shNx: -.75, elP: -.75, elN: -.75, shPz: -.05, shNz: .05 }); }
+  else if (moving) { const a = run ? .85 : .55, s = S(ph); Object.assign(P, { hipP: -s * a, hipN: s * a, kneeP: Math.max(0, S(ph + PI / 2)) * a * 1.2, kneeN: Math.max(0, S(ph - PI / 2)) * a * 1.2, shPx: s * a * .9, shNx: -s * a * .9, elP: -.35 - (run ? .5 : 0), elN: -.35 - (run ? .5 : 0), lift: Math.abs(S(ph)) * (run ? .06 : .035), bx: run ? .12 : .03 }); }
+  else { P.hx = br; P.lift = br * .3; }
+  const k = av.emK; if (k && !moving && av.a !== 'sit' || (k && av.a === 'sit' && /wave|hand|clap|thumbs|cheer|think|point|heart/.test(k))) { const e = av.emT, f = Math.min(1, e * 4), q = x => x * f;
+    switch (k) {
+      case 'wave': P.shPz = q(2.5); P.shPx = 0; P.elP = q(0); P.shPz += S(e * 11) * .28 * f; P.hz = -.12; break;
+      case 'hand': P.shPx = q(-2.95); P.shPz = q(.15); P.elP = -.1; break;
+      case 'wai': P.shPx = q(-.55); P.shNx = q(-.55); P.shPz = q(-.42); P.shNz = q(.42); P.elP = q(-1.95); P.elN = q(-1.95); P.hx = q(.28); P.bx = q(.12); break;
+      case 'bow': P.bx = q(.55 * Math.min(1, S(Math.min(e, 2.4) / 2.4 * PI) * 1.4)); P.hx = q(.2); P.shPx = q(.25); P.shNx = q(.25); break;
+      case 'clap': { const c = S(e * 16) * .18; P.shPx = q(-1.1); P.shNx = q(-1.1); P.shPz = q(-.45 + c); P.shNz = q(.45 - c); P.elP = q(-.6); P.elN = q(-.6); break; }
+      case 'cheer': P.shPz = q(2.6); P.shNz = q(-2.6); P.elP = q(-.2); P.elN = q(-.2); P.lift = Math.abs(S(e * 7)) * .25; P.hx = -.15; break;
+      case 'thumbs': P.shPx = q(-1.15); P.elP = q(-1.1); P.shPz = q(-.15); P.thumb = 1; P.hz = .08; break;
+      case 'heart': P.shPz = q(2.3); P.shNz = q(-2.3); P.elP = q(-.2); P.elN = q(-.2); P.shPx = q(-.35); P.shNx = q(-.35); P.hz = S(e * 3) * .12; break;
+      case 'laugh': P.shPx = q(-.55); P.shNx = q(-.55); P.elP = q(-1.5); P.elN = q(-1.5); P.shPz = q(-.35); P.shNz = q(.35); P.hx = q(-.25) + S(e * 18) * .06; P.lift = Math.abs(S(e * 14)) * .05; P.bx = S(e * 14) * .05; break;
+      case 'think': P.shPx = q(-1.05); P.shPz = q(-.25); P.elP = q(-2.25); P.shNx = q(-.3); P.shNz = q(.5); P.elN = q(-1.6); P.hz = q(.18); P.hy = q(.15); break;
+      case 'point': P.shPx = q(-1.5); P.elP = 0; P.shPz = q(-.1); P.hy = q(-.1); break;
+      case 'shrug': P.shPz = q(.5); P.shNz = q(-.5); P.elP = q(-1.5); P.elN = q(-1.5); P.shPx = q(-.25); P.shNx = q(-.25); P.hz = q(.2); P.lift = q(.02); break;
+      case 'jump': { const j = Math.abs(S(e * 6)); P.lift = j * .55; P.shPz = 2.2 * j; P.shNz = -2.2 * j; P.hipP = P.hipN = -j * .5; P.kneeP = P.kneeN = j * .9; break; }
+      case 'dance': { const d = S(e * 7); P.by = d * .6; P.bz = d * .1; P.shPz = 1.6 + d * .8; P.shNz = -1.6 + d * .8; P.elP = -.8; P.elN = -.8; P.lift = Math.abs(S(e * 7)) * .12; P.hipP = d * .3; P.hipN = -d * .3; P.kneeP = Math.max(0, d) * .5; P.kneeN = Math.max(0, -d) * .5; break; }
+      case 'dance2': { const d = S(e * 9), u = S(e * 4.5); P.by = e * 3 % (PI * 2) * (Math.floor(e / 2) % 2 ? 1 : 0); P.shPz = u > 0 ? 2.6 : .4; P.shNz = u > 0 ? -.4 : -2.6; P.lift = Math.abs(d) * .2; P.hipP = d * .4; P.hipN = -d * .4; P.kneeP = Math.abs(d) * .6; P.kneeN = Math.abs(d) * .6; P.hz = d * .15; break; }
+      case 'sad': P.hx = q(.45); P.bx = q(.12); P.shPz = q(.02); P.shNz = q(-.02); P.lift = q(-.02); break;
+      case 'cry': P.shPx = q(-1.2); P.shNx = q(-1.2); P.shPz = q(-.35); P.shNz = q(.35); P.elP = q(-2.0); P.elN = q(-2.0); P.hx = q(.3) + S(e * 20) * .03; P.bx = q(.1); break;
+      case 'shy': P.shPx = q(.35); P.shNx = q(.35); P.shPz = q(-.3); P.shNz = q(.3); P.elP = q(-.5); P.elN = q(-.5); P.hx = q(.3); P.hz = q(.2); P.by = S(e * 3) * .15; P.hipP = Math.max(0, S(e * 6)) * -.3; P.kneeP = Math.max(0, S(e * 6)) * .6; break;
+      case 'wow': P.shPz = q(1.0); P.shNz = q(-1.0); P.elP = q(-.9); P.elN = q(-.9); P.shPx = q(-.4); P.shNx = q(-.4); P.hx = q(-.2); P.lift = e < .5 ? S(e / .5 * PI) * .25 : 0; break;
+      case 'sleep': P.hx = q(.35); P.hz = q(.3) + S(e * 1.5) * .05; P.shPx = q(-.6); P.shNx = q(-.6); P.elP = q(-1.9); P.elN = q(-1.9); P.shPz = q(-.4); P.shNz = q(.4); break; } }
+  return P; };
+const animate = (av, dt, moving, run) => { av.ph += dt * (run ? 13 : 9) * (moving ? 1 : 0); const J = av.J; if (av.emK) { av.emT += dt; if (av.emT > av.emDur || moving) { av.emK = null; } }
+  const P = poseOf(av, moving, run), k = 1 - Math.exp(-dt * 14), L = (o, prop, v) => { o[prop] += (v - o[prop]) * k; };
+  L(J.shP.rotation, 'x', P.shPx); L(J.shP.rotation, 'z', P.shPz); L(J.elP.rotation, 'x', P.elP); L(J.shN.rotation, 'x', P.shNx); L(J.shN.rotation, 'z', P.shNz); L(J.elN.rotation, 'x', P.elN);
+  L(J.hipP.rotation, 'x', P.hipP); L(J.kneeP.rotation, 'x', P.kneeP); L(J.hipN.rotation, 'x', P.hipN); L(J.kneeN.rotation, 'x', P.kneeN);
+  L(J.body.rotation, 'x', P.bx); L(J.body.rotation, 'z', P.bz); L(J.body.rotation, 'y', P.by); L(J.body.position, 'y', P.lift); L(J.head.rotation, 'x', P.hx); L(J.head.rotation, 'y', P.hy); L(J.head.rotation, 'z', P.hz); J.thumbP.visible = P.thumb > 0;
+  // สีหน้า: ตามท่าทาง ตามอารมณ์ที่แชร์ไว้ และกะพริบตาเป็นระยะ
+  if (av.faceT > 0) av.faceT -= dt; av.blinkT -= dt; const blink = av.blinkT < 0 && av.blinkT > -.13; if (av.blinkT < -.13) av.blinkT = 2.5 + Math.random() * 3.5;
+  const ex = av.faceT > 0 && av.face ? av.face : av.a === 'sit' && false ? 'neutral' : moodFace(av.moodV), tex = faceTex(ex, blink && !['happy', 'laugh', 'sleepy', 'cry', 'shy'].includes(ex));
+  if (J.face.material.map !== tex) J.face.material.map = tex;
+  if (av.pet) av.pet.position.y = 1.55 + S(performance.now() / 500 + av.ph) * .07;
+  if (av.emo) { av.emoT -= dt; av.emo.position.y = 2.95 + S(av.emoT * 4) * .06; av.emo.material.opacity = Math.min(1, av.emoT * 2); if (av.emoT <= 0) { av.g.remove(av.emo); av.emo = null; } }
+  if (av.bubT > 0) { av.bubT -= dt; if (av.bub) av.bub.material.opacity = Math.min(1, av.bubT); if (av.bubT <= 0 && av.bub) { av.g.remove(av.bub); av.bub = null; } } };
+
 // ---------- การควบคุม ----------
-const keys = new Set(); let camYaw = 0, camH = 3.0, camD = innerWidth < innerHeight ? 5.4 : 6.4, joy = { x: 0, y: 0 }, walkTo = null, pendingAct = null, sitting = false;
-const typing = () => document.activeElement?.matches('input,textarea');
+const keys = new Set(); let camYaw = 0, camH = 3.0, camD = innerWidth < innerHeight ? 5.4 : 6.4, joy = { x: 0, y: 0 }, walkTo = null, pendingAct = null, sitting = false, editing = false;
+const typing = () => document.activeElement?.matches('input,textarea,select');
 addEventListener('keydown', e => { if (typing()) { if (e.key === 'Escape') document.activeElement.blur(); return; } const k = e.key.toLowerCase(); if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { keys.add(k); walkTo = null; if (k.startsWith('arrow')) e.preventDefault(); }
-  if (k === 'e' || k === ' ') { if (near) { e.preventDefault(); doAct(near); } } if (k === 'enter') { e.preventDefault(); openChat(true); $('#ci').focus(); } if (k === 'escape') { closePanels(); } });
+  if (k === 'e' || k === ' ') { if (near) { e.preventDefault(); doAct(near); } } if (k === 'enter') { e.preventDefault(); openChat(true); $('#ci').focus(); } if (k === 'escape') closePanels(); if (/^[1-9]$/.test(k)) sendEmote(Object.keys(GM.EMO)[+k - 1]); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
-// จอยสติ๊ก
-{ const j = $('#joy'), k = j.firstElementChild; let id = null, cx = 0, cy = 0; const end = () => { id = null; joy = { x: 0, y: 0 }; k.style.transform = ''; };
-  j.addEventListener('pointerdown', e => { id = e.pointerId; j.setPointerCapture(id); const r = j.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; walkTo = null; move(e); }); const move = e => { if (e.pointerId !== id) return; let dx = e.clientX - cx, dy = e.clientY - cy; const l = Math.hypot(dx, dy), mx = 48; if (l > mx) { dx *= mx / l; dy *= mx / l; } k.style.transform = `translate(${dx}px,${dy}px)`; joy = { x: dx / mx, y: -dy / mx }; };
-  j.addEventListener('pointermove', move); j.addEventListener('pointerup', end); j.addEventListener('pointercancel', end); }
-// ลากเพื่อหมุนกล้อง แตะเพื่อเดินหรือใช้สิ่งของ บีบหรือหมุนล้อเพื่อซูม
+{ const j = $('#joy'), kn = j.firstElementChild; let id = null, cx = 0, cy = 0; const end = () => { id = null; joy = { x: 0, y: 0 }; kn.style.transform = ''; };
+  const move = e => { if (e.pointerId !== id) return; let dx = e.clientX - cx, dy = e.clientY - cy; const l = Math.hypot(dx, dy), mx = 48; if (l > mx) { dx *= mx / l; dy *= mx / l; } kn.style.transform = `translate(${dx}px,${dy}px)`; joy = { x: dx / mx, y: -dy / mx }; };
+  j.addEventListener('pointerdown', e => { id = e.pointerId; j.setPointerCapture(id); const r = j.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; walkTo = null; move(e); }); j.addEventListener('pointermove', move); j.addEventListener('pointerup', end); j.addEventListener('pointercancel', end); }
 const ptrs = new Map(); let pinch = 0, downAt = 0, downXY = null;
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (ptrs.size === 1) { downAt = performance.now(); downXY = { x: e.clientX, y: e.clientY }; } if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } ac(); });
 cv.addEventListener('pointermove', e => { const o = ptrs.get(e.pointerId); if (!o) return; const dx = e.clientX - o.x, dy = e.clientY - o.y; o.x = e.clientX; o.y = e.clientY;
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); camD = Math.max(3, Math.min(10, camD * pinch / d)); pinch = d; return; }
-  if (downXY && Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y) > 6) { camYaw -= dx * .006; camH = Math.max(1.6, Math.min(7.5, camH + dy * .012)); } });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); camD = Math.max(2.6, Math.min(12, camD * pinch / d)); pinch = d; return; }
+  if (downXY && Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y) > 6) { camYaw -= dx * .006; camH = Math.max(1.4, Math.min(8, camH + dy * .012)); } });
 const up = e => { const was = ptrs.has(e.pointerId); ptrs.delete(e.pointerId); if (!was || ptrs.size) return; if (downXY && Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y) < 7 && performance.now() - downAt < 450) tap(e.clientX, e.clientY); downXY = null; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); downXY = null; });
-cv.addEventListener('wheel', e => { e.preventDefault(); camD = Math.max(3, Math.min(10, camD + e.deltaY * .004)); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); camD = Math.max(2.6, Math.min(12, camD + e.deltaY * .004)); }, { passive: false });
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-const tap = (x, y) => { ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam);
-  const h = ray.intersectObjects([...hits, ...acts.filter(a => a.mesh).map(a => a.mesh), floor], true)[0]; if (!h) return; let o = h.object; while (o && !o.userData.pid && !o.userData.act && !o.userData.floor) o = o.parent; if (!o) return;
+const tap = (x, y) => { if (editing) return; ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam);
+  const h = ray.intersectObjects([...hits, ...acts.filter(a => a.mesh).map(a => a.mesh), FLOOR].filter(Boolean), true)[0]; if (!h) return; let o = h.object; while (o && !o.userData.pid && !o.userData.act && !o.userData.floor) o = o.parent; if (!o) return;
   if (o.userData.pid) return personCard(o.userData.pid);
-  if (o.userData.act) { const a = o.userData.act; if (dist2(a) < a.r * a.r) return doAct(a); walkTo = new THREE.Vector3(a.x, 0, a.z); pendingAct = a; return; }
+  if (o.userData.act) { const a = o.userData.act; if (a.dyn) { const p = a.dyn(); a.x = p.x; a.z = p.z; } if (dist2(a) < a.r * a.r) return doAct(a); walkTo = new THREE.Vector3(a.x, 0, a.z); pendingAct = a; return; }
   walkTo = h.point.clone(); walkTo.y = 0; pendingAct = null; marker(walkTo); };
 const mk = new THREE.Mesh(new THREE.RingGeometry(.18, .26, 32), new THREE.MeshBasicMaterial({ color: '#0ea5e9', transparent: true, opacity: .9, depthWrite: false })); mk.rotation.x = -Math.PI / 2; mk.visible = false; scene.add(mk); let mkT = 0;
 const marker = p => { mk.position.set(p.x, .02, p.z); mk.visible = true; mkT = .8; };
 const collide = (p, r = .3) => { p.x = Math.max(-BX, Math.min(BX, p.x)); p.z = Math.max(-BZ, Math.min(BZ, p.z));
   for (const c of colliders) { const cx = Math.max(c.x1, Math.min(p.x, c.x2)), cz = Math.max(c.z1, Math.min(p.z, c.z2)), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
-    if (d < r) { if (d > 1e-4) { p.x = cx + dx / d * r; p.z = cz + dz / d * r; } else { const o = [p.x - c.x1, c.x2 - p.x, p.z - c.z1, c.z2 - p.z], i = o.indexOf(Math.min(...o)); if (i === 0) p.x = c.x1 - r; else if (i === 1) p.x = c.x2 + r; else if (i === 2) p.z = c.z1 - r; else p.z = c.z2 + r; } } } return p; };
+    if (d < r) { if (d > 1e-4) { p.x = cx + dx / d * r; p.z = cz + dz / d * r; } else { const o = [p.x - c.x1, c.x2 - p.x, p.z - c.z1, c.z2 - p.z], i = o.indexOf(Math.min(...o)); if (i === 0) p.x = c.x1 - r; else if (i === 1) p.x = c.x2 + r; else if (i === 2) p.z = c.z1 - r; else p.z = c.z2 + r; } } }
+  for (const c of rings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r * .8; if (d < m && d > 1e-4) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; } } return p; };
 
-// ---------- สิ่งของที่ใช้ได้ ----------
-const acts = []; const act = (o) => { acts.push(o); if (o.mesh) o.mesh.userData.act = o; return o; };
+// ---------- ใช้สิ่งของในห้อง ----------
 const dist2 = a => { const m = people.get(myId); return m ? (m.g.position.x - a.x) ** 2 + (m.g.position.z - a.z) ** 2 : 1e9; };
-act({ k: 'board', x: 0, z: -3.2, r: 2.2, mesh: board, label: 'ดูกระดาน' });
-act({ k: 'mood', x: 6.6, z: 0, r: 2, mesh: moodB, label: 'บอร์ดความรู้สึก' });
-act({ k: 'star', x: 6.6, z: -3.2, r: 2, mesh: starB, label: 'ดาวประจำสัปดาห์' });
-act({ k: 'plant', x: -6.1, z: 4.1, r: 1.6, mesh: plant, label: 'รดน้ำต้นไม้' });
-act({ k: 'shelf', x: -3.6, z: 4.8, r: 1.7, mesh: shelf, label: 'ชั้นหนังสือ' });
-act({ k: 'piano', x: 3.6, z: 4.6, r: 1.7, mesh: piano, label: 'เล่นเปียโน' });
-act({ k: 'bell', x: .8, z: -3.3, r: 1.3, mesh: bell, label: 'กดกริ่ง' });
-act({ k: 'globe', x: -.8, z: -3.3, r: 1.3, mesh: globe, label: 'หมุนลูกโลก' });
-if (!TEACH) act({ k: 'help', x: 0, z: -3.3, r: 1.1, label: 'ขอความช่วยเหลือจากครู' });
-act({ k: 'lights', x: 7, z: 2.2, r: 1.3, mesh: sw, label: 'เปิดปิดไฟ' });
-act({ k: 'door', x: 7.1, z: 4.4, r: .95, mesh: door, label: 'ออกจากห้อง' });
-act({ k: 'ball', x: 0, z: 0, r: 1.2, mesh: ball, label: 'เตะบอล', dyn: () => ball.position });
-seats.forEach((s, i) => act({ k: 'sit', i, x: s.x, z: s.z + .25, r: .85, label: 'นั่งที่โต๊ะ', seat: s }));
-let near = null, lightsOn = true;
-const setLights = on => { lightsOn = on; hemi.intensity = on ? 1.55 : .45; sun.intensity = on ? 2.1 : .7; lampM.emissiveIntensity = on ? 1.2 : .05; scene.background.set(on ? '#d7f0ff' : '#9fb7cc'); };
+let near = null;
 const nearest = () => { let best = null, bd = 1e9; for (const a of acts) { if (a.dyn) { const p = a.dyn(); a.x = p.x; a.z = p.z; } const d = dist2(a); if (d < a.r * a.r && d < bd) { bd = d; best = a; } } return best; };
 const panel = (html, cls = '') => { const d = $('#pn'); d.className = cls; d.innerHTML = `<div class="st">${html}</div>`; if (!d.open) d.showModal(); d.querySelector('[data-x]')?.addEventListener('click', () => d.close()); return d; };
-const head = (t) => `<div class="row sp"><h2>${t}</h2><button class="icon ghost" data-x aria-label="ปิด">✕</button></div>`;
+const head = t => `<div class="row sp"><h2>${t}</h2><button class="icon ghost" data-x aria-label="ปิด">✕</button></div>`;
 const classLink = TEACH ? `/app#/r/${ROOM}` : `/s#/c/${KEY}`;
+let ringT = 0, spin = 0;
 const doAct = async a => { pendingAct = null; const me = people.get(myId); SFX.click();
   try {
-    if (a.k === 'board') { const n = CFG.next, g = CFG.goal; panel(`${head('กระดานหน้าห้อง')}${n ? `<div class="soft"><small class="mut">งานถัดไป</small><br><b translate="no">${esc(n.title)}</b><br><small>ครบกำหนด ${esc(new Date(n.due + '+07:00').toLocaleString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }))}</small></div>` : '<p>ยังไม่มีงานค้าง</p>'}${g && !g.over ? `<div><b>🎯 <span translate="no">${esc(g.title)}</span></b><div class="xpbar" style="margin:6px 0"><i style="width:${g.n / g.target * 100}%"></i></div><small class="mut">${g.n}/${g.target}${g.reward ? ' · ' + esc(g.reward) : ''}</small></div>` : ''}<a class="btn go" href="${classLink}">${TEACH ? 'ไปหน้างานของห้อง' : 'ไปส่งงาน'}</a>`); }
+    if (a.k === 'board') { const n = CFG.next, g = CFG.goal; panel(`${head('กระดานหน้าห้อง')}${n ? `<div class="soft"><small class="mut">งานถัดไป</small><br><b translate="no">${esc(n.title)}</b><br><small>ครบกำหนด ${esc(new Date(n.due + '+07:00').toLocaleString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }))}</small></div>` : '<p>ยังไม่มีงานค้าง</p>'}${g && !g.over ? `<div><b>🎯 <span translate="no">${esc(g.title)}</span></b><div class="xpbar" style="margin:6px 0"><i style="width:${g.n / g.target * 100}%"></i></div><small class="mut">${g.n}/${g.target}</small></div>` : ''}<a class="btn go" href="${classLink}">${TEACH ? 'ไปหน้างานของห้อง' : 'ไปส่งงาน'}</a>`); }
     else if (a.k === 'mood') { const l = MOODS.filter(m => m.mood); panel(`${head('บอร์ดความรู้สึก')}${l.length ? `<div class="row" style="gap:6px">${l.map(m => `<span class="chip c-sil" translate="no">${GM.MOOD[m.mood][0]} ${m.no}. ${esc(m.name)}${TEACH && m.vis ? ' · ' + GM.VIS[m.vis][0] : ''}</span>`).join('')}</div>` : '<p class="mut">ยังไม่มีใครแชร์ความรู้สึกกับคุณวันนี้</p>'}<small class="mut">${TEACH ? 'ครูเห็นทุกคน เพื่อนเห็นเฉพาะที่เจ้าของเลือกแชร์' : 'แต่ละคนเลือกเองว่าจะให้ใครเห็น ข้อความถึงครูเป็นความลับเสมอ'}</small>${TEACH ? '' : `<a class="btn sky" href="${classLink}">แชร์ความรู้สึกของฉัน</a>`}`); }
-    else if (a.k === 'star') { const s = CFG.star; panel(`${head('ดาวประจำสัปดาห์')}${s ? `<div class="row" style="gap:14px">${GM.head(s.pet, 80)}<div><b style="font:600 22px Prompt,sans-serif" translate="no">${s.no}. ${esc(s.name)}</b>${s.note ? `<p class="mut" translate="no">“${esc(s.note)}”</p>` : ''}</div></div>` : '<p class="mut">ครูยังไม่ได้เลือกดาวประจำสัปดาห์นี้</p>'}${s && !TEACH && s.id !== +myId.slice(1) ? '<button class="go" data-kudo-star>💖 ส่งหัวใจแสดงความยินดี</button>' : ''}`).querySelector('[data-kudo-star]')?.addEventListener('click', () => sendKudo(s.no, 'smart')); }
+    else if (a.k === 'star') { const s = CFG.star; panel(`${head('ดาวประจำสัปดาห์')}${s ? `<div class="row" style="gap:14px">${GM.head(s.pet, 80)}<div><b style="font:600 22px Prompt,sans-serif" translate="no">${s.no}. ${esc(s.name)}</b>${s.note ? `<p class="mut" translate="no">“${esc(s.note)}”</p>` : ''}</div></div>` : '<p class="mut">ครูยังไม่ได้เลือกดาวประจำสัปดาห์นี้</p>'}${s && !TEACH && 's' + s.id !== myId ? '<button class="go" data-kudo-star>💖 ส่งหัวใจแสดงความยินดี</button>' : ''}`).querySelector('[data-kudo-star]')?.addEventListener('click', () => sendKudo(s.no, 'smart')); }
     else if (a.k === 'plant') { if (TEACH) return panel(`${head('ต้นไม้ของห้อง')}<p>นักเรียนรดน้ำแล้ว ${plantInfo.n} ครั้ง · ขั้นที่ ${plantInfo.stage}/6</p>`); const r = await req('POST', `/api/s/${KEY}/water`); SFX.water(); toast(T('รดน้ำแล้ว! ต้นไม้ได้รับน้ำ') + ' ' + r.n + ' ' + T('ครั้ง')); }
     else if (a.k === 'shelf') panel(`${head('ชั้นหนังสือ')}<p>ประกาศ เอกสาร และสื่อจากครูอยู่ในหน้าวิชา</p><a class="btn sky" href="${classLink}">เปิดหน้าวิชา</a>`);
     else if (a.k === 'piano') { const d = panel(`${head('เปียโน')}<div class="keys">${['โด', 'เร', 'มี', 'ฟา', 'ซอล', 'ลา', 'ที', 'โด'].map((n, i) => `<button data-k="${i}">${n}</button>`).join('')}</div><small class="mut">เพื่อนในห้องได้ยินด้วยนะ</small>`); let last = 0; d.querySelectorAll('[data-k]').forEach(b => b.onpointerdown = () => { const k = +b.dataset.k; SFX.note(k); if (performance.now() - last > 120) { last = performance.now(); post('/act', { o: 'piano', k }).catch(() => {}); } }); }
-    else if (a.k === 'bell') { SFX.bell(); ring(); post('/act', { o: 'bell' }).catch(() => {}); }
+    else if (a.k === 'bell') { SFX.bell(); ringT = 1; post('/act', { o: 'bell' }).catch(() => {}); }
     else if (a.k === 'globe') { spin = 3; post('/act', { o: 'globe' }).catch(() => {}); }
     else if (a.k === 'lights') { setLights(!lightsOn); post('/act', { o: 'lights', k: lightsOn ? 1 : 0 }).catch(() => {}); }
     else if (a.k === 'door') location.href = $('#back').href;
     else if (a.k === 'help') helpDlg();
+    else if (a.k === 'breath') { panel(`${head('มุมสงบใจ')}<div id="breath"><div class="orb"></div><b id="bt">หายใจเข้า</b><small class="mut">ทำตามวงกลม: หายใจเข้า 4 วินาที กลั้น 4 วินาที หายใจออก 6 วินาที</small></div><small class="mut">รู้สึกไม่สบายใจ คุยกับครูได้เสมอที่โต๊ะครู หรือแท็บ ห้องเรา → อยากให้ครูช่วย</small>`); const bt = $('#bt'), t0 = performance.now(), loop = () => { if (!$('#pn').open || !$('#bt')) return; const s = ((performance.now() - t0) / 1000) % 14; bt.textContent = T(s < 4 ? 'หายใจเข้า' : s < 8 ? 'กลั้นไว้' : 'หายใจออกช้า ๆ'); requestAnimationFrame(loop); }; loop(); if (me) emote(myId, 'f_happy'); }
     else if (a.k === 'ball') { if (!me) return; const dx = ball.position.x - me.g.position.x, dz = ball.position.z - me.g.position.z, l = Math.hypot(dx, dz) || 1; kick(dx / l * 6, dz / l * 6); }
-    else if (a.k === 'sit' && me) { me.g.position.set(a.seat.x, 0, a.seat.z); me.ry = Math.PI; sitting = true; me.a = 'sit'; sendMove(true); }
+    else if (a.k === 'sit' && me) { const s = a.seat; me.g.position.set(s.x - Math.sin(s.ry) * .08, 0, s.z - Math.cos(s.ry) * .08); me.ry = s.ry; me.g.rotation.y = s.ry; sitting = true; me.a = 'sit'; sendMove(true); }
   } catch (x) { toast(T(x.message)); } };
 const helpDlg = () => { const d = panel(`${head('อยากให้ครูช่วย')}<div class="kd">${Object.entries(GM.HELP).map(([k, [e, n]]) => `<button data-h="${k}">${e} ${n}</button>`).join('')}</div><label>เล่าให้ครูฟังสั้น ๆ (ไม่บังคับ)<textarea id="hn" rows="2" maxlength="300"></textarea></label><small class="mut">🔒 เห็นเฉพาะครูของวิชานี้</small>`);
   d.querySelectorAll('[data-h]').forEach(b => b.onclick = async () => { try { await req('POST', `/api/s/${KEY}/help`, { kind: b.dataset.h, note: $('#hn').value }); d.close(); toast(T('ส่งถึงครูแล้ว ครูจะติดต่อกลับนะ')); SFX.heart(); } catch (x) { toast(T(x.message)); } }); };
-let ringT = 0, spin = 0; const ring = () => { ringT = 1; };
 const kick = (vx, vz) => { bv.set(vx, 0, vz); post('/act', { o: 'ball', x: ball.position.x, z: ball.position.z, vx, vz }).catch(() => {}); };
 const sendKudo = async (no, kind) => { try { const r = await req('POST', `/api/s/${KEY}/kudo`, { no, kind }); toast(T('ส่งหัวใจแล้ว') + ` (${T('เหลือ')} ${r.left})`); $('#pn').close(); } catch (x) { toast(T(x.message)); } };
 const personCard = id => { const av = people.get(id); if (!av) return; const p = av.p, mine = id === myId, m = MOODS.find(x => x.id === id), sid = p.teacher ? null : +id.slice(1);
+  if (mine) return openEditor();
   const d = panel(`${head(p.teacher ? esc(tname(p.name)) : `${p.no}. ${esc(p.name)}`)}<div class="row" style="gap:14px">${GM.head(p.teacher ? 'c12' : p.pet, 76)}<div>${p.teacher ? '<span class="chip c-amb">ครูประจำวิชา</span>' : `<span class="lvchip">Lv.${p.lv || 1}</span> ${GM.lvName(p.lv || 1)}`}${m?.mood ? `<br><small>${GM.MOOD[m.mood][0]} วันนี้รู้สึก${GM.MOOD[m.mood][1]}</small>` : ''}</div></div>
-    ${!TEACH && !mine && !p.teacher && CFG.kudos_on ? `<b>ส่งหัวใจให้เพื่อน</b><div class="kd">${Object.entries(GM.KUDO).map(([k, [e, n]]) => `<button data-kd="${k}">${e} ${n}</button>`).join('')}</div>` : ''}
-    ${TEACH && !p.teacher ? `<b>ชมทันที (+5 EXP)</b><div class="kd">${Object.entries(GM.PRAISE).filter(([k]) => k !== 'star').map(([k, [e, n]]) => `<button data-pr="${k}">${e} ${n}</button>`).join('')}</div><div class="row"><button class="ghost" data-mute="10">พักแชต 10 นาที</button><button class="ghost" data-mute="0">ยกเลิกพักแชต</button></div>` : ''}
-    ${mine ? `<b>อีโมตของฉัน</b><div class="kd">${Object.entries(GM.EMO).map(([k, [e, n]]) => `<button data-em="${k}">${e} ${n}</button>`).join('')}</div>` : ''}`);
+    ${!TEACH && !p.teacher && CFG.kudos_on ? `<b>ส่งหัวใจให้เพื่อน</b><div class="kd">${Object.entries(GM.KUDO).map(([k, [e, n]]) => `<button data-kd="${k}">${e} ${n}</button>`).join('')}</div>` : ''}
+    <b>ทักทาย</b><div class="kd">${['wave', 'wai', 'heart', 'thumbs'].map(k => `<button data-em="${k}">${GM.EMO[k][0]} ${GM.EMO[k][1]}</button>`).join('')}</div>
+    ${TEACH && !p.teacher ? `<b>ชมทันที (+5 EXP)</b><div class="kd">${Object.entries(GM.PRAISE).filter(([k]) => k !== 'star').map(([k, [e, n]]) => `<button data-pr="${k}">${e} ${n}</button>`).join('')}</div><div class="row"><button class="ghost" data-mute="10">พักแชต 10 นาที</button><button class="ghost" data-mute="0">ยกเลิกพักแชต</button></div>` : ''}`);
   d.querySelectorAll('[data-kd]').forEach(b => b.onclick = () => sendKudo(p.no, b.dataset.kd));
-  d.querySelectorAll('[data-em]').forEach(b => b.onclick = () => { d.close(); sendEmote(b.dataset.em); });
+  d.querySelectorAll('[data-em]').forEach(b => b.onclick = () => { d.close(); const me = people.get(myId); if (me) me.ry = Math.atan2(av.g.position.x - me.g.position.x, av.g.position.z - me.g.position.z); sendEmote(b.dataset.em); });
   d.querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { try { await req('POST', `/api/rooms/${ROOM}/praise`, { ids: [sid], kind: b.dataset.pr, xp: 5 }); toast(T('ส่งคำชมแล้ว')); d.close(); } catch (x) { toast(T(x.message)); } });
   d.querySelectorAll('[data-mute]').forEach(b => b.onclick = async () => { try { await req('POST', `/api/rooms/${ROOM}/mute`, { student_id: sid, minutes: +b.dataset.mute }); toast(T(+b.dataset.mute ? 'พักแชตแล้ว' : 'ยกเลิกการพักแชตแล้ว')); d.close(); } catch (x) { toast(T(x.message)); } }); };
 $('#act').onclick = () => near && doAct(near);
-// อีโมต
-$('#emop').innerHTML = Object.entries(GM.EMO).map(([k, [e, n]]) => `<button data-e="${k}" role="menuitem" aria-label="${n}">${e}<small>${n}</small></button>`).join('');
+// ท่าทางและสีหน้า
+$('#emop').innerHTML = `<h4>ท่าทาง (กด 1–9 บนคีย์บอร์ดได้)</h4><div class="eg">${Object.entries(GM.EMO).map(([k, [e, n]]) => `<button data-e="${k}" role="menuitem" aria-label="${n}">${e}<small>${n}</small></button>`).join('')}</div><h4>สีหน้า</h4><div class="eg">${Object.entries(GM.FACE).map(([k, [e, n]]) => `<button data-e="${k}" role="menuitem" aria-label="${n}">${e}<small>${n}</small></button>`).join('')}</div>`;
 $('#emo').onclick = () => { const o = $('#emop').hidden; closePanels(); $('#emop').hidden = !o; $('#emo').setAttribute('aria-expanded', o); };
-let lastEm = 0; const sendEmote = e => { if (performance.now() - lastEm < 900) return; lastEm = performance.now(); emote(myId, e); post('/act', { o: 'emote', e }).catch(x => toast(T(x.message))); };
-$('#emop').onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; sendEmote(b.dataset.e); $('#emop').hidden = true; $('#emo').setAttribute('aria-expanded', false); };
+let lastEm = 0; const sendEmote = e => { if (!e || performance.now() - lastEm < 700) return; lastEm = performance.now(); if (sitting && !/wave|hand|clap|thumbs|cheer|think|point|heart|^f_/.test(e)) { sitting = false; const me = people.get(myId); if (me) me.a = 'idle'; } emote(myId, e); post('/act', { o: 'emote', e }).catch(x => toast(T(x.message))); };
+$('#emop').onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; sendEmote(b.dataset.e); };
+
+// ---------- แต่งตัวละคร ----------
+let draft = null, saved = null;
+const lockLv = k => LOOKS.acc[k][1];
+const editorHTML = () => { const L = draft, me = people.get(myId), lv = TEACH ? 99 : me?.p.lv || 1, sw = (k, list) => list.map((c, i) => `<button class="sw" data-ek="${k}" data-v="${i}" aria-pressed="${L[k] === i}" aria-label="${k} ${i + 1}" style="background:${c}"></button>`).join(''),
+    op = (k, obj) => Object.entries(obj).map(([v, l]) => { const lab = Array.isArray(l) ? l[0] : l, need = Array.isArray(l) ? l[1] : 0, lock = need > lv; return `<button data-ek="${k}" data-v="${v}" aria-pressed="${String(L[k]) === v}" ${lock ? 'disabled' : ''}>${esc(T(lab))}${lock ? `<small>Lv.${need}</small>` : ''}</button>`; }).join('');
+  return `<div class="row sp"><h3>แต่งตัวละคร</h3><button class="icon ghost" data-ex aria-label="ปิด">✕</button></div><div class="eb">
+    <div><h4>ตัวตนของฉัน</h4><p class="note">ค่าเริ่มต้นตามคำนำหน้าชื่อ เลือกได้ตามที่เธอเป็น ทุกตัวเลือกใช้ได้กับทุกคน</p><div class="opts">${op('g', LOOKS.g)}</div></div>
+    <div><h4>สีผิว</h4><div class="opts">${sw('sk', SKIN)}</div></div><div><h4>ทรงผม</h4><div class="opts">${op('hr', Object.fromEntries(LOOKS.hr.map((l, i) => [i, l])))}</div></div><div><h4>สีผม</h4><div class="opts">${sw('hc', HAIRC)}</div></div>
+    <div><h4>ชุด</h4><div class="opts">${op('top', LOOKS.top)}</div></div><div><h4>สีเสื้อและหมวก</h4><div class="opts">${sw('tc', TOPC)}</div></div><div><h4>ท่อนล่าง</h4><div class="opts">${op('bot', LOOKS.bot)}</div></div>
+    <div><h4>เครื่องประดับ</h4><p class="note">ส่งงานสะสม EXP เพื่อปลดล็อกของพิเศษ</p><div class="opts">${op('acc', LOOKS.acc)}</div></div></div>
+    <div class="row sp"><button class="ghost" data-erand>🎲 สุ่ม</button><div class="row"><button data-ex>ยกเลิก</button><button class="go" data-esave>บันทึก</button></div></div>`; };
+const openEditor = () => { const me = people.get(myId); if (!me) return; closePanels(); saved = { ...me.p.look }; draft = { ...me.p.look }; editing = true; const ed = $('#edit'); ed.innerHTML = editorHTML(); ed.hidden = false; $('#dress').setAttribute('aria-expanded', true); sitting = false; me.a = 'idle'; emote(myId, 'f_happy'); };
+const closeEditor = keep => { const me = people.get(myId); if (!keep && me && saved) restyle(me, saved); editing = false; $('#edit').hidden = true; $('#dress').setAttribute('aria-expanded', false); };
+$('#dress').onclick = () => editing ? closeEditor(false) : openEditor();
+$('#edit').addEventListener('click', async e => { const me = people.get(myId); if (!me) return; const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.ek) { const k = b.dataset.ek, v = ['g', 'top', 'bot', 'acc'].includes(k) ? b.dataset.v : +b.dataset.v; draft[k] = v; if (k === 'g') draft.bot = { m: 'shorts', f: 'skirt', x: 'pants' }[v]; restyle(me, { ...draft }); $('#edit').innerHTML = editorHTML(); SFX.click(); return; }
+  if ('erand' in b.dataset) { const r = n => Math.floor(Math.random() * n), lv = TEACH ? 99 : me.p.lv || 1, accs = Object.keys(LOOKS.acc).filter(k => lockLv(k) <= lv); Object.assign(draft, { sk: r(5), hr: r(8), hc: r(7), tc: r(8), top: Object.keys(LOOKS.top)[r(5)], bot: Object.keys(LOOKS.bot)[r(3)], acc: accs[r(accs.length)] }); restyle(me, { ...draft }); $('#edit').innerHTML = editorHTML(); return; }
+  if ('ex' in b.dataset) return closeEditor(false);
+  if ('esave' in b.dataset) { b.disabled = true; try { const r = await post('/look', draft); saved = r.look; restyle(me, r.look); closeEditor(true); toast(T('บันทึกแล้ว เพื่อน ๆ เห็นชุดใหม่ของเธอแล้ว')); SFX.star(); emote(myId, 'cheer'); post('/act', { o: 'emote', e: 'cheer' }).catch(() => {}); } catch (x) { toast(T(x.message)); b.disabled = false; } } });
 // แชต
 let muted = 0, unread = 0; const chatEl = $('#msgs');
 const QUICK = ['สวัสดี 👋', 'เก่งมาก!', 'ช่วยหน่อยได้ไหม', 'ไปกันเถอะ', 'ขอบคุณนะ 🙏', 'ส่งงานแล้ว ✅'];
@@ -282,36 +487,44 @@ const openChat = show => { closePanels('chat'); $('#chat').hidden = !show; $('#c
 $('#chatb').onclick = () => openChat($('#chat').hidden); $('#chx').onclick = () => openChat(false);
 const say = async text => { text = text.trim(); if (!text) return; try { await post('/chat', { text }); $('#ci').value = ''; } catch (x) { toast(T(x.message)); } };
 $('#cf').onsubmit = e => { e.preventDefault(); say($('#ci').value); }; $('#quick').onclick = e => { const b = e.target.closest('[data-q]'); if (b) say(b.dataset.q); };
-const closePanels = keep => { if (keep !== 'chat') { $('#chat').hidden = true; $('#chatb').setAttribute('aria-expanded', false); } $('#emop').hidden = true; $('#emo').setAttribute('aria-expanded', false); };
+const closePanels = keep => { if (keep !== 'chat') { $('#chat').hidden = true; $('#chatb').setAttribute('aria-expanded', false); } $('#emop').hidden = true; $('#emo').setAttribute('aria-expanded', false); if (editing) closeEditor(false); };
 // แถบเครื่องมือครู
 if (TEACH) {
   $('#tSay').onclick = () => { const d = panel(`${head('ประกาศถึงทุกคน')}<form id="sf" class="st"><input id="st" maxlength="160" required placeholder="เช่น อีก 5 นาทีมารวมกันหน้ากระดาน"><button class="go">ประกาศ</button></form>`); d.querySelector('#sf').onsubmit = async e => { e.preventDefault(); try { await post('/say', { text: $('#st').value }); d.close(); } catch (x) { toast(T(x.message)); } }; setTimeout(() => $('#st').focus(), 50); };
   $('#tGather').onclick = () => post('/gather', {}).then(() => toast(T('เรียกทุกคนมารวมแล้ว'))).catch(x => toast(T(x.message)));
   $('#tChat').onclick = async () => { try { await req('PATCH', `/api/rooms/${ROOM}`, { chat_on: !CFG.chat_on }); } catch (x) { toast(T(x.message)); } };
+  $('#tLay').innerHTML = Object.entries(LY.L).map(([k, v]) => `<option value="${k}">🪑 ${esc(v.th)}</option>`).join('');
+  $('#tTheme').innerHTML = [['bright', 'สดใสสมดุล'], ['calm', 'สงบ ผ่อนคลาย'], ['nature', 'ธรรมชาติ'], ['focus', 'ตั้งใจเรียน'], ['creative', 'สร้างสรรค์']].map(([k, l]) => `<option value="${k}">🎨 ${l}</option>`).join('');
+  $('#tLay').onchange = e => req('PATCH', `/api/rooms/${ROOM}`, { layout: e.target.value }).catch(x => toast(T(x.message)));
+  $('#tTheme').onchange = e => req('PATCH', `/api/rooms/${ROOM}`, { theme: e.target.value + ':' + (CFG.amb || 'none') }).catch(x => toast(T(x.message)));
 }
-// วิธีเล่น
 const helpPanel = () => panel(`${head('วิธีเล่นในห้อง 3D')}<ul class="st" style="margin:0;padding-left:20px">
   <li><b>เดิน</b> ${touch ? 'ใช้จอยสติ๊กมุมซ้ายล่าง หรือแตะพื้นที่อยากไป' : 'กด W A S D หรือลูกศร กด Shift ค้างเพื่อวิ่ง หรือคลิกพื้นที่อยากไป'}</li>
   <li><b>มองรอบ ๆ</b> ${touch ? 'ลากนิ้วบนจอ บีบสองนิ้วเพื่อซูม' : 'ลากเมาส์บนจอ หมุนล้อเมาส์เพื่อซูม'}</li>
-  <li><b>ใช้สิ่งของ</b> เดินเข้าใกล้กระดาน ต้นไม้ เปียโน โต๊ะ แล้วกดปุ่มสีแดง${touch ? '' : ' หรือกด E'}</li>
-  <li><b>ทักทายเพื่อน</b> แตะตัวเพื่อนเพื่อส่งหัวใจ กดปุ่ม 😀 เพื่ออีโมต</li><li><b>คุยกัน</b> ปุ่ม 💬 (เมื่อครูเปิดแชต) เห็นข้อความไม่เหมาะสม กด ⚑ เพื่อแจ้งครู</li></ul>
+  <li><b>ใช้สิ่งของ</b> เดินเข้าใกล้กระดาน โต๊ะของเธอ ต้นไม้ เปียโน มุมสงบใจ แล้วกดปุ่มสีแดง${touch ? '' : ' หรือกด E'}</li>
+  <li><b>แต่งตัว</b> กดปุ่ม 👕 หรือแตะตัวเอง เลือกทรงผม ชุด และเครื่องประดับ</li>
+  <li><b>ท่าทางและสีหน้า</b> กดปุ่ม 😀 แตะตัวเพื่อนเพื่อทักทายหรือส่งหัวใจ</li><li><b>คุยกัน</b> ปุ่ม 💬 (เมื่อครูเปิดแชต) เห็นข้อความไม่เหมาะสม กด ⚑ เพื่อแจ้งครู</li></ul>
   <small class="mut">ครูเห็นทุกข้อความ แชตถูกเก็บไว้ 30 วัน พูดจาสุภาพและใจดีกับเพื่อนนะ</small><button class="go" data-x>เข้าใจแล้ว</button>`);
 $('#hlp').onclick = helpPanel;
 
 // ---------- เชื่อมต่อแบบเรียลไทม์ ----------
-let es, lastSent = 0, sentIdle = true, lastPos = '';
+let es, lastSent = 0, sentIdle = true, lastPos = '', roomKey = '';
 const sendMove = force => { const me = people.get(myId); if (!me) return; const now = performance.now(), a = me.a, s = `${me.g.position.x.toFixed(2)},${me.g.position.z.toFixed(2)},${me.ry.toFixed(2)},${a}`; if (s === lastPos) return; if (!force && now - lastSent < 140) return; lastSent = now; lastPos = s; post('/move', { x: me.g.position.x, z: me.g.position.z, ry: me.ry, a }).catch(() => {}); };
 const banner = (text, by) => { const b = $('#banner'); b.innerHTML = `${esc(text)}${by ? `<small>${esc(tname(by))}</small>` : ''}`; b.hidden = false; clearTimeout(b._t); b._t = setTimeout(() => b.hidden = true, 9000); SFX.bell(); };
 let goldUntil = 0, goldX = 2; const goldBar = () => { const g = $('#gold'); if (goldUntil > Date.now()) { g.hidden = false; g.textContent = `⏰ ${T('ช่วงเวลาทอง')} EXP ×${goldX} · ${T('เหลือ')} ${Math.ceil((goldUntil - Date.now()) / 6e4)} ${T('นาที')}`; } else g.hidden = true; };
-const applyCfg = c => { CFG = c; $('#rname').textContent = c.subject || c.name; $('#rsub').textContent = [c.subject ? c.name : '', c.teacher ? tname(c.teacher) : ''].filter(Boolean).join(' · '); document.title = `${c.subject || c.name} · ${T('ห้องเรียน 3D')}`;
-  if (c.plant) { plantInfo = c.plant; growPlant(c.plant.stage); } if (c.gold) { goldUntil = c.gold.until; goldX = c.gold.x; } else goldUntil = 0; goldBar(); drawBoard(); drawStar(); chatState(); };
+const applyCfg = c => { const prevAmb = CFG.amb; CFG = c; $('#rname').textContent = c.subject || c.name; $('#rsub').textContent = [c.subject ? c.name : '', c.teacher ? tname(c.teacher) : ''].filter(Boolean).join(' · '); document.title = `${c.subject || c.name} · ${T('ห้องเรียน 3D')}`;
+  if (c.plant) plantInfo = c.plant; if (c.gold) { goldUntil = c.gold.until; goldX = c.gold.x; } else goldUntil = 0; goldBar();
+  const key = [c.layout, c.theme, (c.decor || []).join(','), c.roster.map(r => r[0] + r[2]).join(','), (c.gallery || []).join(',')].join('|'); if (key !== roomKey) { roomKey = key; buildRoom(); for (const av of people.values()) { av.g.position.copy(collide(av.g.position.clone())); av.tgt.copy(av.g.position); } } else { growPlant(plantInfo.stage); drawBoard(); drawStar(); }
+  if (TEACH) { $('#tLay').value = c.layout; $('#tTheme').value = c.theme; } if (prevAmb !== c.amb && started) ambStart(c.amb); chatState(); };
+const spawn = () => { const me = people.get(myId); if (!me) return; if (TEACH) { me.g.position.set(0, 0, -D / 2 + 3); me.ry = 0; camYaw = Math.PI; } else { me.g.position.set(W / 2 - 2.8 + (Math.random() - .5), 0, -D / 2 + 2.9 + Math.random() * .8); me.ry = -Math.PI / 2; camYaw = Math.PI / 2 + .3; } collide(me.g.position); me.g.rotation.y = me.ry; sendMove(true); };
 const handle = ev => { switch (ev.t) {
-  case 'hello': { myId = ev.me; ME = ev.mine; muted = ev.muted || 0; MOODS = ev.moods || []; for (const id of [...people.keys()]) delP(id); ev.ppl.forEach(addP); applyCfg(ev.cfg); drawMoodBoard(); chatEl.innerHTML = ''; ev.chat.forEach(m => addMsg(m, true)); online(); $('#net').hidden = true;
-    if (!started) start(); break; }
+  case 'hello': { myId = ev.me; ME = ev.mine; muted = ev.muted || 0; MOODS = ev.moods || []; for (const id of [...people.keys()]) delP(id); applyCfg(ev.cfg); ev.ppl.forEach(addP); drawMoodBoard(); chatEl.innerHTML = ''; ev.chat.forEach(m => addMsg(m, true)); online(); $('#net').hidden = true;
+    if (!started) { spawn(); start(); } break; }
   case 'join': addP(ev.p); online(); if (ev.p.id !== myId) SFX.pop(); break;
   case 'leave': delP(ev.id); online(); break;
   case 'pos': for (const [id, x, z, ry, a] of ev.p) { if (id === myId) continue; const av = people.get(id); if (!av) continue; av.tgt.set(x, 0, z); av.ry = ry; av.a = a; } break;
   case 'emote': if (ev.id !== myId) emote(ev.id, ev.e); break;
+  case 'look': { const av = people.get(ev.id); if (av && !(ev.id === myId && editing)) restyle(av, ev.look); break; }
   case 'chat': addMsg(ev.m); break;
   case 'hide': chatEl.querySelector(`[data-id="${ev.id}"]`)?.remove(); for (const av of people.values()) if (av.bub) { av.g.remove(av.bub); av.bub = null; } break;
   case 'cfg': applyCfg(ev.cfg); break;
@@ -320,10 +533,10 @@ const handle = ev => { switch (ev.t) {
   case 'say': banner(ev.text, ev.by); break;
   case 'gather': { const me = people.get(myId); if (me && !TEACH) { const i = [...people.keys()].indexOf(myId), a = i * 2.39996, r = 1.2 + .35 * Math.sqrt(i); walkTo = collide(new THREE.Vector3(ev.x + Math.cos(a) * r, 0, ev.z + 1.4 + Math.sin(a) * r * .6)); sitting = false; banner(T('ครูเรียกทุกคนมารวมกัน')); } break; }
   case 'mood': { const m = MOODS.find(x => x.id === ev.id); if (ev.mood) { if (m) m.mood = ev.mood; else { const p = people.get(ev.id)?.p; MOODS.push({ id: ev.id, no: p?.no, name: p?.name || '', mood: ev.mood }); } } else if (m) m.mood = null; const av = people.get(ev.id); if (av) setMood(av, ev.mood); drawMoodBoard(); break; }
-  case 'praise': { const av = people.get(ev.id); if (av) { burst(av.g.position, GM.PRAISE[ev.kind]?.[0] || '⭐', 12); emote(ev.id, 'wow'); } if (ev.id === myId) { banner(T('ครูชมว่า') + ' “' + T(GM.PRAISE[ev.kind]?.[1] || '') + '” ' + (GM.PRAISE[ev.kind]?.[0] || '')); SFX.star(); } break; }
-  case 'kudo': { const a = people.get(ev.from), b = people.get(ev.to); if (b) hearts(a ? a.g.position : b.g.position, b.g.position); if (ev.to === myId) { toast(T('มีเพื่อนส่งหัวใจให้คุณ') + ' ' + (GM.KUDO[ev.kind]?.[0] || '💖')); SFX.heart(); } break; }
-  case 'plant': plantInfo = ev; growPlant(ev.stage); { const av = people.get(ev.by); if (av) burst(plant.position, '💧', 8); } break;
-  case 'fx': if (ev.by === myId) break; if (ev.o === 'bell') { SFX.bell(); ring(); } else if (ev.o === 'piano') SFX.note(ev.k); else if (ev.o === 'globe') spin = 3; else if (ev.o === 'lights') setLights(!!ev.k); break;
+  case 'praise': { const av = people.get(ev.id); if (av) { burst(av.g.position, GM.PRAISE[ev.kind]?.[0] || '⭐', 12); emote(ev.id, 'f_love'); } if (ev.id === myId) { banner(T('ครูชมว่า') + ' “' + T(GM.PRAISE[ev.kind]?.[1] || '') + '” ' + (GM.PRAISE[ev.kind]?.[0] || '')); SFX.star(); } break; }
+  case 'kudo': { const a = people.get(ev.from), b = people.get(ev.to); if (b) { hearts(a ? a.g.position : b.g.position, b.g.position); emote(ev.to, 'f_love'); } if (ev.to === myId) { toast(T('มีเพื่อนส่งหัวใจให้คุณ') + ' ' + (GM.KUDO[ev.kind]?.[0] || '💖')); SFX.heart(); } break; }
+  case 'plant': plantInfo = ev; growPlant(ev.stage); if (plantG) burst(plantG.position, '💧', 8); break;
+  case 'fx': if (ev.by === myId) break; if (ev.o === 'bell') { SFX.bell(); ringT = 1; } else if (ev.o === 'piano') SFX.note(ev.k); else if (ev.o === 'globe') spin = 3; else if (ev.o === 'lights') setLights(!!ev.k); break;
   case 'ball': if (ev.by !== myId) { ball.position.set(ev.x, .22, ev.z); bv.set(ev.vx, 0, ev.vz); } break;
   case 'gold': goldUntil = ev.until; goldX = ev.x || 2; goldBar(); if (ev.until) banner(T('ช่วงเวลาทองเริ่มแล้ว! ส่งงานตอนนี้ได้ EXP') + ' ×' + goldX); break;
   case 'help': if (TEACH) toast(T('มีนักเรียนขอความช่วยเหลือ') + ` (${T('เลขที่')} ${ev.no})`); break;
@@ -333,47 +546,38 @@ const connect = () => { es = new EventSource(base + '/stream'); es.onmessage = e
 
 // ---------- วนเฟรม ----------
 let started = false, last = performance.now(), clockT0 = 0;
-const v = new THREE.Vector3(), camPos = new THREE.Vector3(), look = new THREE.Vector3();
-const angLerp = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; };
-const animate = (av, dt, moving, run) => { av.ph += dt * (run ? 13 : 9) * (moving ? 1 : 0); const [lL, lR] = av.legs, [aL, aR] = av.arms; const sit = av.a === 'sit';
-  const sw = moving ? Math.sin(av.ph) * (run ? .9 : .6) : 0; lL.rotation.x = sit ? -1.5 : sw; lR.rotation.x = sit ? -1.5 : -sw; aL.rotation.set(sit ? -.5 : -sw * .8, 0, .08); aR.rotation.set(sit ? -.5 : sw * .8, 0, -.08);
-  av.body.position.y = sit ? -.12 : moving ? Math.abs(Math.sin(av.ph)) * .05 : Math.sin(performance.now() / 700 + av.ph) * .008; av.body.rotation.y = 0; av.head.rotation.set(0, 0, 0); av.g.position.y = 0;
-  if (av.emT > 0) { av.emT -= dt; const t = 2.6 - av.emT, k = av.emK;
-    if (k === 'wave') aR.rotation.set(0, 0, -2.6 + Math.sin(t * 14) * .35); else if (k === 'hand') aR.rotation.set(0, 0, -2.95); else if (k === 'clap') { const c = Math.sin(t * 22) * .25; aL.rotation.set(-1.3, 0, -.35 + c); aR.rotation.set(-1.3, 0, .35 - c); }
-    else if (k === 'jump') av.g.position.y = Math.abs(Math.sin(t * 7)) * .55; else if (k === 'dance') { av.body.rotation.y = Math.sin(t * 9) * .7; aL.rotation.z = 2.4 + Math.sin(t * 9) * .4; aR.rotation.z = -2.4 + Math.sin(t * 9) * .4; av.g.position.y = Math.abs(Math.sin(t * 9)) * .12; }
-    else if (k === 'laugh') { av.body.position.y += Math.abs(Math.sin(t * 20)) * .05; av.head.rotation.x = -.2; } else if (k === 'think') { aR.rotation.set(-2.3, 0, .4); av.head.rotation.z = .15; } else if (k === 'wow') av.head.scale.setScalar(1 + Math.sin(Math.min(t, .6) / .6 * Math.PI) * .18); else if (k === 'sleep') av.head.rotation.z = .35; else if (k === 'heart') { aL.rotation.set(0, 0, 2.6); aR.rotation.set(0, 0, -2.6); }
-    if (av.emo) { av.emo.position.y = 2.9 + Math.sin(t * 4) * .06; av.emo.material.opacity = Math.min(1, av.emT * 2); } if (av.emT <= 0 && av.emo) { av.g.remove(av.emo); av.emo = null; av.head.scale.setScalar(1); } }
-  if (av.pet) av.pet.position.y = 1.5 + Math.sin(performance.now() / 500 + av.ph) * .07;
-  if (av.bubT > 0) { av.bubT -= dt; if (av.bub) av.bub.material.opacity = Math.min(1, av.bubT); if (av.bubT <= 0 && av.bub) { av.g.remove(av.bub); av.bub = null; } } };
+const v = new THREE.Vector3(), camPos = new THREE.Vector3(), look = new THREE.Vector3(), wp = new THREE.Vector3();
+const angLerp = (a, b, t) => { const d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; };
 const frame = () => { requestAnimationFrame(frame); const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now; const me = people.get(myId);
-  if (me) { let ix = 0, iz = 0; if (!typing()) { if (keys.has('w') || keys.has('arrowup')) iz += 1; if (keys.has('s') || keys.has('arrowdown')) iz -= 1; if (keys.has('a') || keys.has('arrowleft')) ix -= 1; if (keys.has('d') || keys.has('arrowright')) ix += 1; } ix += joy.x; iz += joy.y;
+  if (me) { let ix = 0, iz = 0; if (!typing() && !editing) { if (keys.has('w') || keys.has('arrowup')) iz += 1; if (keys.has('s') || keys.has('arrowdown')) iz -= 1; if (keys.has('a') || keys.has('arrowleft')) ix -= 1; if (keys.has('d') || keys.has('arrowright')) ix += 1; ix += joy.x; iz += joy.y; }
     const run = keys.has('shift') || Math.hypot(joy.x, joy.y) > .95; let dir = null;
     if (Math.hypot(ix, iz) > .12) { const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw); dir = v.set(rx * ix + fx * iz, 0, rz * ix + fz * iz); walkTo = null; pendingAct = null; }
-    else if (walkTo) { dir = v.set(walkTo.x - me.g.position.x, 0, walkTo.z - me.g.position.z); if (dir.length() < .12 || (pendingAct && dist2(pendingAct) < (pendingAct.r * .8) ** 2)) { const pa = pendingAct; walkTo = null; dir = null; if (pa) doAct(pa); } }
+    else if (walkTo && !editing) { dir = v.set(walkTo.x - me.g.position.x, 0, walkTo.z - me.g.position.z); if (dir.length() < .12 || (pendingAct && dist2(pendingAct) < (pendingAct.r * .8) ** 2)) { const pa = pendingAct; walkTo = null; dir = null; if (pa) doAct(pa); } }
     if (dir) { sitting = false; const l = Math.min(1, dir.length()); dir.normalize(); const sp = (run ? 5.2 : 3.2) * (walkTo ? 1 : Math.max(.35, l)); const p = me.g.position.clone().addScaledVector(dir, sp * dt); const before = me.g.position.clone(); me.g.position.copy(collide(p)); if (walkTo && before.distanceTo(me.g.position) < sp * dt * .2) walkTo = null; me.ry = Math.atan2(dir.x, dir.z); me.a = run ? 'run' : 'walk'; sendMove(); sentIdle = false;
       const bd = Math.hypot(ball.position.x - me.g.position.x, ball.position.z - me.g.position.z); if (bd < .5 && now - (kick.t || 0) > 300) { kick.t = now; kick(dir.x * (run ? 7 : 4.5), dir.z * (run ? 7 : 4.5)); } }
     else { me.a = sitting ? 'sit' : 'idle'; if (!sentIdle) { sentIdle = true; sendMove(true); } }
     me.g.rotation.y = angLerp(me.g.rotation.y, me.ry, 1 - Math.exp(-dt * 14)); animate(me, dt, !!dir, run);
-    camPos.set(me.g.position.x + Math.sin(camYaw) * camD, camH * camD / 6.4 + .4, me.g.position.z + Math.cos(camYaw) * camD); camPos.y = Math.min(H - .25, camPos.y);
-    cam.position.lerp(camPos, 1 - Math.exp(-dt * 7)); look.set(me.g.position.x - Math.sin(camYaw) * 1.2, 1.1, me.g.position.z - Math.cos(camYaw) * 1.2); cam.lookAt(look);
-    const n = nearest(); if (n !== near) { near = n; const b = $('#act'); b.hidden = !n; if (n) b.innerHTML = `${touch ? '' : '<kbd>E</kbd>'}${esc(T(n.label))}`; } }
-  for (const [id, av] of people) { if (id === myId) continue; const d = av.g.position.distanceTo(av.tgt); av.g.position.lerp(av.tgt, 1 - Math.exp(-dt * 9)); av.g.rotation.y = angLerp(av.g.rotation.y, av.ry, 1 - Math.exp(-dt * 10)); animate(av, dt, d > .03 && av.a !== 'sit' && av.a !== 'idle' || d > .25, av.a === 'run'); }
-  // ลูกบอล
-  if (bv.lengthSq() > .0004) { ball.position.addScaledVector(bv, dt); const k = Math.exp(-dt * 1.3); bv.multiplyScalar(k); const r = .22;
+    if (editing) { const fy = me.g.rotation.y, wide = innerWidth > 700, dd = wide ? 2.6 : 3.9, sd = wide ? .9 : 0; camPos.set(me.g.position.x + Math.sin(fy) * dd + Math.cos(fy) * sd, wide ? 1.55 : 1.5, me.g.position.z + Math.cos(fy) * dd - Math.sin(fy) * sd); look.set(me.g.position.x + Math.cos(fy) * (wide ? .5 : 0), wide ? 1.05 : -.55, me.g.position.z - Math.sin(fy) * (wide ? .5 : 0)); }
+    else { camPos.set(me.g.position.x + Math.sin(camYaw) * camD, Math.min(3.75, camH * camD / 6.4 + .4), me.g.position.z + Math.cos(camYaw) * camD); look.set(me.g.position.x - Math.sin(camYaw) * 1.2, 1.1, me.g.position.z - Math.cos(camYaw) * 1.2); }
+    cam.position.lerp(camPos, 1 - Math.exp(-dt * (editing ? 5 : 7))); cam.lookAt(look);
+    const n = editing ? null : nearest(); if (n !== near) { near = n; const b = $('#act'); b.hidden = !n; if (n) b.innerHTML = `${touch ? '' : '<kbd>E</kbd>'}${esc(T(n.label))}`; }
+    for (const o of fade) { o.getWorldPosition(wp); const mp = me.g.position, cx = cam.position.x - mp.x, cz = cam.position.z - mp.z, L = Math.hypot(cx, cz) || 1, t = ((wp.x - mp.x) * cx + (wp.z - mp.z) * cz) / L, dd = Math.abs((wp.x - mp.x) * cz - (wp.z - mp.z) * cx) / L, hide = (t > .6 && t < L + .5 && dd < 1.6) || Math.hypot(wp.x - cam.position.x, wp.z - cam.position.z) < 3.2;
+      if (hide !== !!o.userData.faded) { o.userData.faded = hide; o.traverse(m => { if (m.material && !m.isSprite) { m.material.transparent = hide; m.material.opacity = hide ? .22 : 1; m.material.depthWrite = !hide; } }); } } }
+  for (const [id, av] of people) { if (id === myId) continue; const d = av.g.position.distanceTo(av.tgt); av.g.position.lerp(av.tgt, 1 - Math.exp(-dt * 9)); av.g.rotation.y = angLerp(av.g.rotation.y, av.ry, 1 - Math.exp(-dt * 10)); animate(av, dt, (d > .03 && av.a !== 'sit' && av.a !== 'idle') || d > .25, av.a === 'run'); }
+  if (bv.lengthSq() > .0004) { ball.position.addScaledVector(bv, dt); bv.multiplyScalar(Math.exp(-dt * 1.3)); const r = .22;
     if (Math.abs(ball.position.x) > W / 2 - r) { ball.position.x = Math.sign(ball.position.x) * (W / 2 - r); bv.x *= -.7; } if (Math.abs(ball.position.z) > D / 2 - r) { ball.position.z = Math.sign(ball.position.z) * (D / 2 - r); bv.z *= -.7; }
     for (const c of colliders) if (ball.position.x > c.x1 - r && ball.position.x < c.x2 + r && ball.position.z > c.z1 - r && ball.position.z < c.z2 + r) { const o = [ball.position.x - (c.x1 - r), c.x2 + r - ball.position.x, ball.position.z - (c.z1 - r), c.z2 + r - ball.position.z], i = o.indexOf(Math.min(...o)); if (i < 2) { bv.x *= -.7; ball.position.x = i ? c.x2 + r : c.x1 - r; } else { bv.z *= -.7; ball.position.z = i === 3 ? c.z2 + r : c.z1 - r; } }
+    for (const c of rings) { const dx = ball.position.x - c.x, dz = ball.position.z - c.z, d = Math.hypot(dx, dz), m = c.r + r; if (d < m && d > 1e-4) { const nx = dx / d, nz = dz / d, dot = bv.x * nx + bv.z * nz; if (dot < 0) { bv.x -= 1.7 * dot * nx; bv.z -= 1.7 * dot * nz; } ball.position.x = c.x + nx * m; ball.position.z = c.z + nz * m; } }
     ball.rotation.x += bv.z * dt / r; ball.rotation.z -= bv.x * dt / r; }
-  for (let i = parts.length - 1; i >= 0; i--) { const q = parts[i]; q.t -= dt; if (q.from) { const u = 1 - Math.max(0, q.t) / q.T; q.s.position.lerpVectors(q.from, q.to, u); q.s.position.y = 1.4 + Math.sin(u * Math.PI) * q.arc + .4; } else { q.v.y -= 4 * dt; q.s.position.addScaledVector(q.v, dt); } q.s.material.opacity = Math.min(1, q.t * 2); if (q.t <= 0) { scene.remove(q.s); parts.splice(i, 1); } }
-  if (me) for (const o of fade) { const p = o.getWorldPosition(v), mp = me.g.position, cx = cam.position.x - mp.x, cz = cam.position.z - mp.z, L = Math.hypot(cx, cz) || 1, t = ((p.x - mp.x) * cx + (p.z - mp.z) * cz) / L, dd = Math.abs((p.x - mp.x) * cz - (p.z - mp.z) * cx) / L, hide = (t > .6 && t < L + .5 && dd < 1.6) || Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < 4.2;
-    if (hide !== !!o.userData.faded) { o.userData.faded = hide; o.traverse(m => { if (m.material && !m.userData.act) { m.material.transparent = hide; m.material.opacity = hide ? .22 : 1; m.material.depthWrite = !hide; } }); } }
+  for (let i = parts.length - 1; i >= 0; i--) { const q = parts[i]; q.t -= dt; if (q.from) { const u = 1 - Math.max(0, q.t) / q.T; q.s.position.lerpVectors(q.from, q.to, u); q.s.position.y = 1.4 + Math.sin(u * Math.PI) * q.arc + .4; } else { q.v.y -= 4 * dt; q.s.position.addScaledVector(q.v, dt); } q.s.material.opacity = Math.min(1, q.t * 2); if (q.t <= 0) { scene.remove(q.s); q.s.material.dispose(); parts.splice(i, 1); } }
   if (spin > 0) { spin -= dt; ball3.rotation.y += dt * 9 * Math.min(1, spin); } else ball3.rotation.y += dt * .2;
   if (ringT > 0) { ringT -= dt * 1.5; bell.rotation.z = Math.sin(ringT * 30) * .3 * ringT; }
   if (mkT > 0) { mkT -= dt; mk.material.opacity = mkT; mk.scale.setScalar(1 + (.8 - mkT)); if (mkT <= 0) mk.visible = false; }
   if (now - clockT0 > 20000) { clockT0 = now; drawClock(); goldBar(); }
   R.render(scene, cam); };
 const resize = () => { R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 68 : 55; cam.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
-const start = () => { started = true; $('#load').classList.add('out'); setTimeout(() => $('#load').remove(), 600); try { if (!localStorage.getItem('ks_w3help')) { localStorage.setItem('ks_w3help', '1'); setTimeout(helpPanel, 700); } } catch {} cv.focus(); };
+const start = () => { started = true; $('#load').classList.add('out'); setTimeout(() => $('#load').remove(), 600); try { if (!localStorage.getItem('ks_w3help2')) { localStorage.setItem('ks_w3help2', '1'); setTimeout(helpPanel, 700); } } catch {} cv.focus();
+  const go = () => { ambStart(CFG.amb || 'none'); removeEventListener('pointerdown', go); removeEventListener('keydown', go); }; addEventListener('pointerdown', go); addEventListener('keydown', go); };
 addEventListener('langchange', () => { drawBoard(); drawStar(); drawMoodBoard(); chatState(); });
-// รอฟอนต์และรูปมาสคอตก่อนวาดป้ายชื่อ แล้วเริ่มเชื่อมต่อ
-Promise.race([Promise.all([document.fonts?.load(`600 40px Prompt`), new Promise(r => headImg.complete ? r() : (headImg.onload = headImg.onerror = r))]), new Promise(r => setTimeout(r, 2500))]).finally(() => { drawClock(); drawBoard(); drawStar(); drawMoodBoard(); connect(); frame(); });
-window.__w3 = { scene, people, get me() { return people.get(myId); }, cam, R, setYaw: y => camYaw = y, setCam: (h, d) => { camH = h; camD = d; } };
+Promise.race([Promise.all([document.fonts?.load(`600 40px Prompt`), new Promise(r => headImg.complete ? r() : (headImg.onload = headImg.onerror = r))]), new Promise(r => setTimeout(r, 2500))]).finally(() => { buildRoom(); connect(); frame(); });
+window.__w3 = { scene, people, get me() { return people.get(myId); }, cam, R, setYaw: y => camYaw = y, setCam: (h, d) => { camH = h; camD = d; }, openEditor, emote: e => sendEmote(e) };

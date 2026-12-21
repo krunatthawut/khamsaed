@@ -1,18 +1,18 @@
-<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0ea5e9"><link rel="icon" href="/face.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/world.css"><script src="/i18n.js"></script><script src="/game.js"></script><title>ห้องเรียน 3D · น้องคำแสด</title></head>
+<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0ea5e9"><link rel="icon" href="/face.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/world.css"><script src="/i18n.js"></script><script src="/game.js"></script><script src="/layout.js"></script><title>ห้องเรียน 3D · น้องคำแสด</title></head>
 <body class="wd">
 <canvas id="c" aria-label="ห้องเรียน 3D: ใช้ปุ่มลูกศรหรือ WASD เพื่อเดิน" tabindex="0"></canvas>
 <header id="top"><a id="back" class="btn" href="/s" aria-label="ออกจากห้อง 3D"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>ออก</span></a>
   <div class="ttl"><b id="rname" translate="no">ห้องเรียน 3D</b><small id="rsub"></small></div>
   <span class="chip c-sil" id="online">ออนไลน์ 0</span><span class="chip c-amb" id="net" hidden>กำลังเชื่อมต่อใหม่…</span>
   <div class="tr"><button class="icon" id="snd" aria-label="เปิดหรือปิดเสียง" aria-pressed="true">🔊</button><button class="icon" id="fs" aria-label="เต็มจอ">⛶</button><button class="icon" id="hlp" aria-label="วิธีเล่น">?</button></div></header>
-<div id="tbar" hidden><button id="tSay">📣 ประกาศ</button><button id="tGather">🧲 เรียกรวม</button><button id="tChat" aria-pressed="false">💬 แชต: ปิด</button><a class="btn" id="tMod" href="/app" target="_blank" rel="noopener">🛡️ ดูแลแชต</a></div>
+<div id="tbar" hidden><button id="tSay">📣 ประกาศ</button><button id="tGather">🧲 เรียกรวม</button><select id="tLay" aria-label="จัดโต๊ะ"></select><select id="tTheme" aria-label="บรรยากาศ"></select><button id="tChat" aria-pressed="false">💬 แชต: ปิด</button><a class="btn" id="tMod" href="/app" target="_blank" rel="noopener">🛡️ ดูแลแชต</a></div>
 <div id="banner" role="status" hidden></div><div id="gold" role="status" hidden></div>
 <button id="act" hidden></button>
 <div id="joy" aria-hidden="true"><i></i></div>
-<div id="btns"><button class="fab" id="emo" aria-label="อีโมต" aria-expanded="false">😀</button><button class="fab" id="chatb" aria-label="แชต" aria-expanded="false">💬<span id="unread" hidden>0</span></button></div>
+<div id="btns"><button class="fab" id="dress" aria-label="แต่งตัวละคร" aria-expanded="false">👕</button><button class="fab" id="emo" aria-label="ท่าทางและสีหน้า" aria-expanded="false">😀</button><button class="fab" id="chatb" aria-label="แชต" aria-expanded="false">💬<span id="unread" hidden>0</span></button></div>
 <div id="emop" role="menu" hidden></div>
 <section id="chat" hidden aria-label="แชตในห้อง"><div class="ch"><b>แชตในห้อง</b><button class="icon ghost" id="chx" aria-label="ปิดแชต">✕</button></div><div id="msgs" aria-live="polite"></div><div id="quick"></div><p id="chatoff" class="mut" hidden></p><form id="cf"><input id="ci" maxlength="140" autocomplete="off" placeholder="พิมพ์ข้อความ…" aria-label="ข้อความ"><button class="go" aria-label="ส่ง">ส่ง</button></form><small class="mut rules">พูดจาสุภาพ ห้ามแชร์เบอร์โทร ลิงก์ หรือข้อมูลส่วนตัว ครูเห็นทุกข้อความ</small></section>
-<dialog id="pn"></dialog>
+<aside id="edit" hidden aria-label="แต่งตัวละคร"></aside><dialog id="pn"></dialog>
 <div id="toast" role="status" hidden></div>
 <div id="load"><div class="lk"><img src="/m/full.webp" alt="" width="120"><b>กำลังเข้าห้องเรียน…</b><small class="mut">กำลังจัดโต๊ะ เปิดไฟ และรอเพื่อน ๆ</small></div></div>
 <script type="module" src="/world.js"></script>

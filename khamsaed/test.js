@@ -17,7 +17,7 @@ const gfake = http.createServer(async (q, s) => { const a = []; for await (const
   const m = u.pathname.match(/^\/drive\/v3\/files\/(\w+)$/); if (m && u.searchParams.get('alt') === 'media') { if (!G.files.has(m[1])) return J({}, 404); s.writeHead(200, { 'content-type': 'application/octet-stream' }); return s.end(G.files.get(m[1])); }
   J({}, 404); });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks')); const L = await ls(fake), GURL = await ls(gfake);
-const app = createApp({ DATA_DIR: dir, LINE_API: L, LINE_DATA_API: L, LINE_CHANNEL_SECRET: 'sec', LINE_CHANNEL_ACCESS_TOKEN: 'tok', SIGNUP_CODE: 'INV', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'csec', GOOGLE_AUTH_URL: GURL + '/auth', GOOGLE_TOKEN_URL: GURL + '/token', GOOGLE_API: GURL, GOOGLE_REVOKE_URL: GURL + '/revoke', OWNER_EMAIL: 'own@x.co', OWNER_PASSWORD: 'ownerpass1' });
+const app = createApp({ PREVIEW_ALLOW_PRIVATE: '1', DATA_DIR: dir, LINE_API: L, LINE_DATA_API: L, LINE_CHANNEL_SECRET: 'sec', LINE_CHANNEL_ACCESS_TOKEN: 'tok', SIGNUP_CODE: 'INV', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'csec', GOOGLE_AUTH_URL: GURL + '/auth', GOOGLE_TOKEN_URL: GURL + '/token', GOOGLE_API: GURL, GOOGLE_REVOKE_URL: GURL + '/revoke', OWNER_EMAIL: 'own@x.co', OWNER_PASSWORD: 'ownerpass1' });
 await app.owner(); const B = await ls(app.server); let n = 0;
 const client = () => { let ck = ''; const f = async (m, u, b, h = {}) => { const r = await fetch(B + u, { method: m, headers: { cookie: ck, ...(b && { 'content-type': 'application/json' }), ...h }, body: b && (typeof b === 'string' ? b : JSON.stringify(b)) }); const c = r.headers.getSetCookie()[0]; if (c) ck = c.split(';')[0]; const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; } return { s: r.status, j, h: r.headers }; }; f.ck = () => ck; return f; };
 const hook = async (ev, sig) => { const b = JSON.stringify({ events: [ev] }); const r = await fetch(B + '/webhook', { method: 'POST', body: b, headers: { 'x-line-signature': sig ?? crypto.createHmac('sha256', 'sec').update(b).digest('base64') } }); await app.idle(); return r.status; };
@@ -49,7 +49,7 @@ test('webhook ปฏิเสธลายเซ็นปลอมและข้
   calls.length = 0; await hook({ type: 'message', webhookEventId: 'e' + n, replyToken: 'z', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: 'เมนู' } }); assert.equal(calls.length, 0);
 });
 test('ผูกกลุ่ม และบอทให้ลิงก์ส่งงาน', async () => {
-  assert.match(await say('ผูกห้อง AAAAAA'), /ไม่ถูกต้อง/); assert.match(await say('ผูกห้อง ' + data.link_code), new RegExp('เรียบร้อย[\\s\\S]*/r/' + data.key)); await load(); assert.ok(data.linked); assert.equal(data.members, 40);
+  assert.match(await say('ผูกห้อง AAAAAA'), /ไม่ถูกต้อง/); assert.match(await say('ผูกห้อง ' + data.link_code), new RegExp('เรียบร้อย[\\s\\S]*/r/' + data.key)); await load(); assert.ok(data.linked); assert.equal(data.members, 40); const lc = (await t1('POST', '/api/me/line')).j.code; assert.match(await say('ครู ' + lc), /ผูก LINE นี้กับครู/); assert.ok((await t1('GET', '/api/me')).j.lineMe);
   assert.match(await say('ส่ง'), new RegExp('/r/' + data.key)); assert.match(await say('งาน'), /ยังไม่มีงาน/); assert.equal(await say('คุยเล่นกัน'), ''); assert.equal(await say({ type: 'image' }), '', 'รูปในกลุ่มไม่ตอบ');
 });
 test('สั่งงาน: ประกาศพร้อมลิงก์ ฝากไปกับข้อความตอบกลับ ครั้งเดียว', async () => {
@@ -291,7 +291,7 @@ test('โลกเสมือน 3D: เข้าห้องแบบเรี
   const T = await sseOpen(`/api/rooms/${room}/w/stream`, t1.ck()); assert.equal(T.status, 200); assert.equal((await sseOpen(`/api/rooms/${room}/w/stream`, t2.ck())).status, 404);
   const A = await sseOpen(`/api/w/${s1.key}/stream`); const h = await A.wait(e => e.t === 'hello'); assert.equal(h.me, 's' + s1.id); assert.ok(h.ppl.some(p => p.id === 't')); assert.equal(h.cfg.chat_on, false, 'แชตปิดเป็นค่าเริ่มต้น');
   await T.wait(e => e.t === 'join' && e.p.id === 's' + s1.id);
-  await c('POST', `/api/w/${s1.key}/move`, { x: 2, z: 99, ry: 1, a: 'walk' }); const pos = await T.wait(e => e.t === 'pos' && e.p.some(q => q[0] === 's' + s1.id)); assert.ok(pos.p.find(q => q[0] === 's' + s1.id)[2] <= 5.4, 'เดินออกนอกห้องไม่ได้');
+  await c('POST', `/api/w/${s1.key}/move`, { x: 2, z: 99, ry: 1, a: 'walk' }); const pos = await T.wait(e => e.t === 'pos' && e.p.some(q => q[0] === 's' + s1.id)); assert.ok(pos.p.find(q => q[0] === 's' + s1.id)[2] <= 16, 'เดินออกนอกห้องไม่ได้');
   await c('POST', `/api/w/${s1.key}/act`, { o: 'emote', e: 'wave' }); await T.wait(e => e.t === 'emote' && e.e === 'wave'); assert.equal((await c('POST', `/api/w/${s1.key}/act`, { o: 'hack' })).s, 400);
   assert.equal((await c('POST', `/api/w/${s1.key}/chat`, { text: 'สวัสดี' })).s, 403);
   await t1('PATCH', '/api/rooms/' + room, { chat_on: true }); await A.wait(e => e.t === 'cfg' && e.cfg.chat_on);
@@ -312,6 +312,40 @@ test('โลกเสมือน 3D: เข้าห้องแบบเรี
   await t1('PATCH', '/api/rooms/' + room, { world_on: false }); await B2.wait(e => e.t === 'closed'); assert.equal((await sseOpen(`/api/w/${s2.key}/stream`)).status, 403); await t1('PATCH', '/api/rooms/' + room, { world_on: true, chat_on: false });
   B2.close(); T.close();
   app.db.prepare(`UPDATE chat SET at='2000-01-01T00:00:00'`).run(); await app.tick(); assert.equal(app.db.prepare('SELECT count(*) n FROM chat').get().n, 0, 'เก็บแชต 30 วัน');
+});
+test('LINE: นักเรียนใช้ได้เฉพาะคำสั่งที่ครูอนุญาต และกดรัวแล้วบอทไม่ตอบ', async () => {
+  await load(); assert.equal(await say('ทวง', 'U9'), '', 'ทวงเป็นคำสั่งครู'); assert.equal(await say('คนค้าง', 'U9'), ''); assert.equal(await say('เช็ก 2', 'U9'), '', 'ดูงานของเพื่อนไม่ได้');
+  assert.notEqual(await say('ใกล้ส่ง', 'U9'), ''); assert.equal(await say('ใกล้ส่ง', 'U8'), '', 'คำสั่งเดิมซ้ำใน 90 วินาที');
+  const m = await say('เมนู', 'U7'); assert.match(m, /เมนูนักเรียน|คำสั่งที่ใช้ได้/); assert.doesNotMatch(m, /"text":"ทวง"/);
+  for (const c of ['งาน', 'ตารางส่ง', 'ส่ง', 'เช็ก']) await say(c, 'U6'); assert.equal(await say('วิธีใช้', 'U6'), '', 'คนละไม่เกิน 4 คำสั่งใน 10 นาที');
+  assert.notEqual(await say('ทวง', 'U1'), '', 'ครูใช้ได้ทุกคำสั่ง'); assert.notEqual(await say('คนค้าง', 'U1'), '');
+  await t1('PATCH', '/api/rooms/' + room, { bot_cmds: ['menu'] }); assert.deepEqual((await t1('GET', '/api/rooms/' + room)).j.bot_cmds, ['menu']); assert.equal(await say('ตาราง', 'U5'), '');
+  await t1('PATCH', '/api/rooms/' + room, { bot_cmds: ['menu', 'list', 'today', 'soon', 'week', 'late', 'detail', 'link', 'mine', 'bind', 'missing', 'remind', 'summary', 'lookup'] });
+});
+test('พรีวิวลิงก์ผลงาน: ดึงชื่อและภาพปก กันเครือข่ายภายใน', async () => {
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
+  const srv = http.createServer((q, r) => { if (q.url === '/p.png') { r.writeHead(200, { 'content-type': 'image/png' }); return r.end(png); } if (q.url === '/go') { r.writeHead(302, { location: '/page' }); return r.end(); } r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end('<html><head><title>x</title><meta property="og:title" content="แผนผังความคิด &amp; สรุป"><meta content="/p.png" property="og:image"></head></html>'); });
+  await new Promise(z => srv.listen(0, z)); const u = `http://127.0.0.1:${srv.address().port}/go`;
+  const r = (await t1('GET', '/api/preview?u=' + encodeURIComponent(u))).j; assert.equal(r.title, 'แผนผังความคิด & สรุป'); assert.ok(r.img);
+  const im = await fetch(B + r.img, { headers: { cookie: t1.ck() } }); assert.equal(im.headers.get('content-type'), 'image/png');
+  assert.equal((await fetch(B + r.img)).status, 401);
+  assert.equal((await t1('GET', '/api/preview?u=' + encodeURIComponent('file:///etc/passwd'))).s, 400);
+  const yt = (await t1('GET', '/api/preview?u=' + encodeURIComponent('https://youtu.be/dQw4w9WgXcQ'))).j; assert.equal(yt.site, 'YouTube');
+  srv.close();
+});
+test('ห้อง 3D: เพศเริ่มต้นตามคำนำหน้า แต่งตัวเองได้ ครูจัดโต๊ะและบรรยากาศ', async () => {
+  await load(); const [s1] = data.students, c = client(), oldName = s1.name;
+  app.db.prepare('UPDATE students SET name=? WHERE id=?').run('ด.ญ. ทดสอบ ใจดี', s1.id);
+  const A = await sseOpen(`/api/w/${s1.key}/stream`), h = await A.wait(e => e.t === 'hello'), me = h.ppl.find(p => p.id === 's' + s1.id);
+  assert.equal(me.look.g, 'f'); assert.equal(me.look.bot, 'skirt'); assert.equal(h.cfg.layout, 'groups4'); assert.equal(h.cfg.roster.length, data.students.length);
+  const T = await sseOpen(`/api/rooms/${room}/w/stream`, t1.ck()); await T.wait(e => e.t === 'hello');
+  const look = { g: 'x', sk: 2, hr: 7, hc: 3, top: 'hoodie', tc: 4, bot: 'pants', acc: 'glasses' };
+  assert.equal((await c('POST', `/api/w/${s1.key}/look`, look)).j.look.g, 'x'); assert.equal((await T.wait(e => e.t === 'look')).look.top, 'hoodie');
+  assert.match((await c('POST', `/api/w/${s1.key}/look`, { ...look, acc: 'crown' })).j.error, /เลเวล 5/); assert.equal((await c('POST', `/api/w/${s1.key}/look`, { ...look, top: 'bikini' })).s, 400);
+  await t1('PATCH', '/api/rooms/' + room, { layout: 'ushape', theme: 'nature:rain', decor: ['gallery', 'calm'] }); const cf = (await A.wait(e => e.t === 'cfg' && e.cfg.layout === 'ushape')).cfg; assert.equal(cf.theme, 'nature'); assert.equal(cf.amb, 'rain'); assert.deepEqual(cf.decor, ['gallery', 'calm']);
+  assert.equal((await t1('PATCH', '/api/rooms/' + room, { layout: 'pyramid' })).s, 400);
+  await c('POST', `/api/w/${s1.key}/act`, { o: 'emote', e: 'wai' }); await T.wait(e => e.t === 'emote' && e.e === 'wai');
+  A.close(); T.close(); await t1('PATCH', '/api/rooms/' + room, { layout: 'groups4', theme: 'bright:none' }); app.db.prepare('UPDATE students SET name=?,look=NULL WHERE id=?').run(oldName, s1.id);
 });
 test('เช็กชื่อด้วย QR ที่หมุน', async () => {
   const q = (await t1('POST', `/api/rooms/${room}/qr`)).j.id, u = (await t1('GET', '/api/qr/' + q)).j.url.split('/'), s = client(), body = { id: q, tok: u.at(-1) };
