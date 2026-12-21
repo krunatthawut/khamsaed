@@ -236,6 +236,83 @@ test('ฉบับร่าง: เก็บงานและโพสต์ไ
   const pd = (await t1('POST', '/api/drafts', { kind: 'post', rooms: [room], data: { body: 'ประกาศร่าง' } })).j; assert.equal(pd.kind, 'post'); await t1('DELETE', '/api/drafts/' + pd.id);
   assert.equal((await t1('POST', '/api/drafts', { kind: 'x', rooms: [room] })).s, 400); await t1('DELETE', '/api/assignments/' + aid);
 });
+const sseOpen = async (url, ck) => { const ac = new AbortController(), r = await fetch(B + url, { headers: ck ? { cookie: ck } : {}, signal: ac.signal }), ev = [];
+  if (r.status !== 200) return { status: r.status, ev, close: () => ac.abort() };
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+  (async () => { try { for (;;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i; while ((i = buf.indexOf('\n\n')) >= 0) { const d = buf.slice(0, i).split('\n').filter(l => l.startsWith('data: ')).map(l => l.slice(6)).join(''); buf = buf.slice(i + 2); if (d) ev.push(JSON.parse(d)); } } } catch {} })();
+  const wait = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const e = ev.find(f); if (e) return e; await new Promise(z => setTimeout(z, 15)); } throw new Error('ไม่ได้รับเหตุการณ์ที่รอ'); };
+  return { status: 200, ev, wait, close: () => ac.abort() }; };
+test('ความรู้สึก: เลือกได้ว่าให้ครูเท่านั้น เพื่อนที่เลือก หรือทั้งห้องเห็น', async () => {
+  await load(); const [s1, s2, s3] = data.students, c = client(), friends = k => c('GET', `/api/s/${k}/moods`).then(r => r.j.moods);
+  assert.ok((await c('GET', `/api/s/${s1.key}/mates`)).j.mates.every(m => m.no !== s1.no && !/\s/.test(m.name)));
+  await c('POST', '/api/mood', { keys: [s1.key], mood: 2 }); assert.equal((await friends(s2.key)).length, 0, 'ค่าเริ่มต้นครูเห็นคนเดียว');
+  await c('POST', '/api/mood', { keys: [s1.key], mood: 1, vis: 'pick', share: { [s1.key]: [s2.no] } });
+  assert.equal((await friends(s2.key))[0]?.mood, 1); assert.equal((await friends(s3.key)).length, 0, 'คนที่ไม่ได้เลือกไม่เห็น');
+  let g = (await c('GET', `/api/s/${s1.key}/game`)).j; assert.equal(g.mood.vis, 'pick'); assert.deepEqual(g.mood.share, [s2.no]);
+  await c('POST', '/api/mood', { keys: [s1.key], mood: 3, note: 'ข้อความถึงครู', vis: 'class' }); const f = await friends(s3.key); assert.equal(f[0].mood, 3); assert.equal(f[0].note, undefined, 'ข้อความถึงครูไม่ไปถึงเพื่อน');
+  await c('POST', '/api/mood', { keys: [s1.key], mood: 3, vis: 'pick', share: {} }); assert.equal((await c('GET', `/api/s/${s1.key}/game`)).j.mood.vis, 'teacher', 'เลือกเพื่อนแต่ไม่ได้เลือกใคร = ครูเท่านั้น');
+  assert.equal((await t1('GET', `/api/rooms/${room}/game`)).j.students.find(x => x.id === s1.id).mood, 3, 'ครูเห็นเสมอ');
+});
+test('แรงจูงใจ: คำชม ตารางเสริมแรง หัวใจจากเพื่อน เป้าหมายห้อง แลกรางวัล เป้าหมายส่วนตัว ขอความช่วยเหลือ และพีระมิดมาสโลว์', async () => {
+  await load(); const [s1, s2] = data.students, c = client(), xp = async k => (await c('GET', `/api/s/${k}/game`)).j.xp;
+  assert.equal((await t2('GET', `/api/rooms/${room}/boost`)).s, 404);
+  let x0 = await xp(s1.key); assert.equal((await t1('POST', `/api/rooms/${room}/praise`, { ids: [s1.id], kind: 'grow', msg: 'พัฒนาขึ้นมาก', xp: 5 })).j.n, 1); assert.equal(await xp(s1.key) - x0, 5);
+  assert.equal((await t1('POST', `/api/rooms/${room}/praise`, { ids: [s1.id], kind: 'zzz' })).s, 400);
+  let b = (await c('GET', `/api/s/${s1.key}/boost`)).j; assert.equal(b.praises[0].kind, 'grow'); assert.equal(b.praises[0].seen, 0); await c('POST', `/api/s/${s1.key}/seen`); assert.equal((await c('GET', `/api/s/${s1.key}/boost`)).j.praises[0].seen, 1);
+  // FR ทุก 1 งาน + ช่วงเวลาทอง
+  await t1('PATCH', `/api/rooms/${room}/boost`, { fr_n: 1, fr_xp: 7, gold_min: 10, gold_x: 2 }); assert.equal((await t1('PATCH', `/api/rooms/${room}/boost`, { vr_p: 99 })).s, 400);
+  const aid = (await t1('POST', `/api/rooms/${room}/assignments`, { title: 'งานเสริมแรง', due: due(5), max: 10, announce: false })).j.id;
+  x0 = await xp(s2.key); await c('POST', `/api/s/${s2.key}/${aid}/done`); const got = await xp(s2.key) - x0; assert.ok(got >= 20 + 10 + 7, `ได้ ${got}: ส่ง+ตรงเวลา+ล่วงหน้า+ทอง+FR`);
+  await c('POST', `/api/s/${s2.key}/${aid}/undo`); assert.equal(await xp(s2.key) - x0, 7, 'ยกเลิกแล้ว EXP ช่วงทองหาย เหลือ FR ที่ได้ไปแล้ว'); await t1('PATCH', `/api/rooms/${room}/boost`, { fr_n: 0, gold_min: 0 });
+  assert.ok((await c('GET', `/api/s/${s1.key}/boost`)).j.gold === null);
+  // หัวใจจากเพื่อน + เป้าหมายห้อง
+  const goal = (await t1('POST', `/api/rooms/${room}/goal`, { kind: 'kudos', title: 'ห้องเราใจดี', target: 1, days: 7, reward: 'ดูหนังด้วยกัน', xp: 4 })).j.goal; assert.equal(goal.n, 0);
+  assert.equal((await c('POST', `/api/s/${s1.key}/kudo`, { no: s1.no })).s, 400, 'ให้ตัวเองไม่ได้');
+  x0 = await xp(s2.key); assert.equal((await c('POST', `/api/s/${s1.key}/kudo`, { no: s2.no, kind: 'help' })).j.left, 2); assert.equal(await xp(s2.key) - x0, 3 + 4, 'หัวใจ 3 + รางวัลเป้าหมายห้อง 4');
+  assert.equal((await c('POST', `/api/s/${s1.key}/kudo`, { no: s2.no })).s, 400, 'วันละครั้งต่อเพื่อนหนึ่งคน');
+  b = (await c('GET', `/api/s/${s2.key}/boost`)).j; assert.equal(b.kudos.n, 1); assert.equal(b.kudos.recent[0].kind, 'help'); assert.ok(b.goal.done);
+  await t1('PATCH', `/api/rooms/${room}/boost`, { kudos_on: false }); assert.match((await c('POST', `/api/s/${s1.key}/kudo`, { no: data.students[2].no })).j.error, /ปิด/); await t1('PATCH', `/api/rooms/${room}/boost`, { kudos_on: true });
+  // แลกรางวัล (token economy) และคืน EXP เมื่อครูไม่อนุมัติ
+  const wid = (await t1('POST', `/api/rooms/${room}/rewards`, { title: 'ยกเว้นการบ้าน 1 ข้อ', cost: 5, kind: 'neg' })).j.id; assert.equal((await t1('POST', `/api/rooms/${room}/rewards`, { title: 'แพงไป', cost: 9999 })).s, 400);
+  const have0 = (await c('GET', `/api/s/${s1.key}/boost`)).j.have, rid = (await c('POST', `/api/s/${s1.key}/redeem`, { id: wid })).j.id; assert.ok(rid); assert.equal((await c('GET', `/api/s/${s1.key}/boost`)).j.have, have0 - 5);
+  assert.equal((await t2('PATCH', '/api/redeems/' + rid, { status: 'no' })).s, 404); await t1('PATCH', '/api/redeems/' + rid, { status: 'no' }); assert.equal((await c('GET', `/api/s/${s1.key}/boost`)).j.have, have0, 'คืน EXP');
+  // เป้าหมายส่วนตัว + ขอความช่วยเหลือ + ดาวประจำสัปดาห์
+  await c('POST', `/api/s/${s1.key}/pgoal`, { text: 'อ่านหนังสือวันละ 10 นาที' }); x0 = await xp(s1.key); await c('POST', `/api/s/${s1.key}/pgoal/done`, { reflect: 'อ่านได้ทุกวัน' }); assert.equal(await xp(s1.key) - x0, 5); assert.equal((await c('POST', `/api/s/${s1.key}/pgoal/done`, {})).s, 400);
+  await c('POST', `/api/s/${s1.key}/help`, { kind: 'safe', note: 'มีเรื่องไม่สบายใจ' }); assert.equal((await c('GET', `/api/s/${s1.key}/boost`)).j.help.kind, 'safe');
+  await t1('POST', `/api/rooms/${room}/star`, { student_id: s2.id, note: 'ช่วยเพื่อนทุกวัน' }); assert.equal((await c('GET', `/api/s/${s1.key}/boost`)).j.star.no, s2.no);
+  await c('POST', `/api/s/${s1.key}/water`); assert.equal((await c('POST', `/api/s/${s1.key}/water`)).s, 400, 'รดน้ำวันละครั้ง');
+  const v = (await t1('GET', `/api/rooms/${room}/boost`)).j; assert.deepEqual(v.maslow.map(m => m.k), ['body', 'safe', 'love', 'esteem', 'self']);
+  assert.ok(v.maslow[1].list.some(s => s.id === s1.id), 'คนที่ขอความช่วยเหลืออยู่ในขั้นความปลอดภัย'); assert.ok(!v.maslow[3].list.some(s => s.id === s1.id), 'ได้รับคำชมแล้ว'); assert.ok(!v.maslow[2].list.some(s => s.id === s2.id), 'ได้รับหัวใจแล้ว');
+  assert.equal(v.helps[0].note, 'มีเรื่องไม่สบายใจ'); assert.ok((await t1('GET', '/api/dashboard')).j.helps.length); await t1('PATCH', '/api/helps/' + v.helps[0].id); assert.equal((await t1('GET', `/api/rooms/${room}/boost`)).j.helps.length, 0);
+  assert.equal(v.plant.n, 1); await t1('DELETE', '/api/assignments/' + aid);
+});
+test('โลกเสมือน 3D: เข้าห้องแบบเรียลไทม์ เดิน อีโมต และแชตที่ครูคุมได้เต็มที่', async () => {
+  await load(); const [s1, s2] = data.students, c = client();
+  const T = await sseOpen(`/api/rooms/${room}/w/stream`, t1.ck()); assert.equal(T.status, 200); assert.equal((await sseOpen(`/api/rooms/${room}/w/stream`, t2.ck())).status, 404);
+  const A = await sseOpen(`/api/w/${s1.key}/stream`); const h = await A.wait(e => e.t === 'hello'); assert.equal(h.me, 's' + s1.id); assert.ok(h.ppl.some(p => p.id === 't')); assert.equal(h.cfg.chat_on, false, 'แชตปิดเป็นค่าเริ่มต้น');
+  await T.wait(e => e.t === 'join' && e.p.id === 's' + s1.id);
+  await c('POST', `/api/w/${s1.key}/move`, { x: 2, z: 99, ry: 1, a: 'walk' }); const pos = await T.wait(e => e.t === 'pos' && e.p.some(q => q[0] === 's' + s1.id)); assert.ok(pos.p.find(q => q[0] === 's' + s1.id)[2] <= 5.4, 'เดินออกนอกห้องไม่ได้');
+  await c('POST', `/api/w/${s1.key}/act`, { o: 'emote', e: 'wave' }); await T.wait(e => e.t === 'emote' && e.e === 'wave'); assert.equal((await c('POST', `/api/w/${s1.key}/act`, { o: 'hack' })).s, 400);
+  assert.equal((await c('POST', `/api/w/${s1.key}/chat`, { text: 'สวัสดี' })).s, 403);
+  await t1('PATCH', '/api/rooms/' + room, { chat_on: true }); await A.wait(e => e.t === 'cfg' && e.cfg.chat_on);
+  const m = (await c('POST', `/api/w/${s1.key}/chat`, { text: 'ไอ้เหี้ย โทรมา 081-234-5678 นะ fuck' })).j; assert.ok(m.masked);
+  const got = await A.wait(e => e.t === 'chat' && e.m.id === m.id); assert.ok(!/เหี้ย|5678|fuck/.test(got.m.text), got.m.text); assert.equal(got.m.raw, undefined, 'นักเรียนไม่เห็นข้อความดิบ');
+  assert.equal((await c('POST', `/api/w/${s1.key}/chat`, { text: 'ส่งรัวๆ' })).s, 429, 'กันสแปม');
+  const B2 = await sseOpen(`/api/w/${s2.key}/stream`); await B2.wait(e => e.t === 'hello'); assert.ok((await B2.wait(e => e.t === 'hello')).chat.some(x => x.id === m.id));
+  await c('POST', `/api/w/${s2.key}/report`, { id: m.id, reason: 'คำหยาบ' }); await T.wait(e => e.t === 'report');
+  let ch = (await t1('GET', `/api/rooms/${room}/chat`)).j; assert.match(ch.items.find(x => x.id === m.id).raw, /เหี้ย/, 'ครูเห็นข้อความจริง'); assert.equal(ch.reports.length, 1); assert.ok(ch.online.length >= 3);
+  await t1('PATCH', '/api/chat/' + m.id, { hidden: true }); await B2.wait(e => e.t === 'hide' && e.id === m.id); assert.equal((await t1('GET', `/api/rooms/${room}/chat`)).j.reports.length, 0);
+  await t1('POST', `/api/rooms/${room}/mute`, { student_id: s1.id, minutes: 10 }); await A.wait(e => e.t === 'muted' && e.until > 0); assert.equal(B2.ev.filter(e => e.t === 'muted').length, 0, 'แจ้งเฉพาะคนที่ถูกพัก');
+  await new Promise(z => setTimeout(z, 1600)); assert.match((await c('POST', `/api/w/${s1.key}/chat`, { text: 'ขอโทษครับ' })).j.error, /พัก/);
+  await t1('POST', `/api/rooms/${room}/mute`, { student_id: s1.id, minutes: 0 });
+  await t1('POST', `/api/rooms/${room}/w/say`, { text: 'มารวมกันหน้ากระดาน' }); await B2.wait(e => e.t === 'say'); await t1('POST', `/api/rooms/${room}/w/chat`, { text: 'ครูมาแล้ว' }); await B2.wait(e => e.t === 'chat' && e.m.sid === 't');
+  await c('POST', '/api/mood', { keys: [s1.key], mood: 1, vis: 'pick', share: { [s1.key]: [s2.no] } }); assert.equal((await B2.wait(e => e.t === 'mood' && e.id === 's' + s1.id && e.mood === 1)).mood, 1); assert.equal((await T.wait(e => e.t === 'mood' && e.mood === 1)).mood, 1);
+  await c('POST', '/api/mood', { keys: [s1.key], mood: 2, vis: 'teacher' }); assert.equal((await B2.wait(e => e.t === 'mood' && e.id === 's' + s1.id && e.mood === null)).mood, null, 'เปลี่ยนเป็นครูเท่านั้น เพื่อนไม่เห็นแล้ว');
+  A.close(); await T.wait(e => e.t === 'leave' && e.id === 's' + s1.id);
+  await t1('PATCH', '/api/rooms/' + room, { world_on: false }); await B2.wait(e => e.t === 'closed'); assert.equal((await sseOpen(`/api/w/${s2.key}/stream`)).status, 403); await t1('PATCH', '/api/rooms/' + room, { world_on: true, chat_on: false });
+  B2.close(); T.close();
+  app.db.prepare(`UPDATE chat SET at='2000-01-01T00:00:00'`).run(); await app.tick(); assert.equal(app.db.prepare('SELECT count(*) n FROM chat').get().n, 0, 'เก็บแชต 30 วัน');
+});
 test('เช็กชื่อด้วย QR ที่หมุน', async () => {
   const q = (await t1('POST', `/api/rooms/${room}/qr`)).j.id, u = (await t1('GET', '/api/qr/' + q)).j.url.split('/'), s = client(), body = { id: q, tok: u.at(-1) };
   assert.equal((await s('POST', '/api/checkin', body)).s, 400); await s('POST', `/api/r/${data.key}/who`, { code: '1001' }); assert.equal((await s('POST', '/api/checkin', body)).j.name, 'ต้นกล้า ใจดีมาก'); app.clock.skew += 40000; assert.equal((await s('POST', '/api/checkin', body)).s, 400);
