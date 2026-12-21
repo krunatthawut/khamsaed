@@ -223,6 +223,19 @@ test('เช็กอารมณ์: ส่งทุกห้อง ครู�
   await t1('PATCH', '/api/rooms/' + room, { mood_on: false }); assert.equal((await c('POST', '/api/mood', { keys: [k1], mood: 1 })).j.n, 0); await t1('PATCH', '/api/rooms/' + room, { mood_on: true });
   const hub = (await c('POST', '/api/hub', { keys: [k1] })).j.classes[0]; assert.equal(hub.mood, 4); assert.ok(hub.game.level >= 1);
 });
+test('ฉบับร่าง: เก็บงานและโพสต์ไว้ก่อน ไฟล์ไม่ถูกลบ ครูเปิดไฟล์ที่เพิ่งแนบได้ นักเรียนไม่เห็น', async () => {
+  const mat = await fetch(`${B}/api/materials?name=slides.pptx`, { method: 'POST', body: 'PPTX', headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation', cookie: t1.ck() } }).then(r => r.json());
+  assert.equal((await t1('GET', '/m/' + mat.id)).j, 'PPTX', 'ครูเปิดไฟล์ที่ยังไม่ได้โพสต์ได้'); assert.equal((await t2('GET', '/m/' + mat.id)).s, 404); assert.equal((await client()('GET', `/m/${mat.id}?k=${k1}`)).s, 404);
+  const d = (await t1('POST', '/api/drafts', { kind: 'assignment', rooms: [room], data: { title: 'งานร่าง', mats: [{ id: mat.id, kind: 'file', name: 'slides.pptx' }], due: due(4) } })).j; assert.equal(d.title, 'งานร่าง');
+  assert.equal(app.db.prepare('SELECT draft_id FROM materials WHERE id=?').get(mat.id).draft_id, d.id);
+  assert.ok(!(await client()('GET', '/api/s/' + k1)).j.list.some(a => a.title === 'งานร่าง'), 'นักเรียนไม่เห็นฉบับร่าง');
+  assert.equal((await t2('PATCH', '/api/drafts/' + d.id, { kind: 'assignment', rooms: [room], data: {} })).s, 404); assert.equal((await t2('GET', '/api/drafts')).j.length, 0);
+  assert.equal((await t1('PATCH', '/api/drafts/' + d.id, { kind: 'assignment', rooms: [room], data: { title: 'งานร่าง 2', mats: d.data.mats } })).j.title, 'งานร่าง 2');
+  const aid = (await t1('POST', '/api/assignments', { rooms: [room], title: 'งานร่าง 2', due: due(4), max: 5, announce: false, materials: [{ id: mat.id }] })).j.id; await t1('DELETE', '/api/drafts/' + d.id);
+  assert.equal((await t1('GET', '/api/drafts')).j.length, 0); const m = app.db.prepare('SELECT assignment_id,draft_id FROM materials WHERE id=?').get(mat.id); assert.equal(m.assignment_id, aid); assert.equal(m.draft_id, null);
+  const pd = (await t1('POST', '/api/drafts', { kind: 'post', rooms: [room], data: { body: 'ประกาศร่าง' } })).j; assert.equal(pd.kind, 'post'); await t1('DELETE', '/api/drafts/' + pd.id);
+  assert.equal((await t1('POST', '/api/drafts', { kind: 'x', rooms: [room] })).s, 400); await t1('DELETE', '/api/assignments/' + aid);
+});
 test('เช็กชื่อด้วย QR ที่หมุน', async () => {
   const q = (await t1('POST', `/api/rooms/${room}/qr`)).j.id, u = (await t1('GET', '/api/qr/' + q)).j.url.split('/'), s = client(), body = { id: q, tok: u.at(-1) };
   assert.equal((await s('POST', '/api/checkin', body)).s, 400); await s('POST', `/api/r/${data.key}/who`, { code: '1001' }); assert.equal((await s('POST', '/api/checkin', body)).j.name, 'ต้นกล้า ใจดีมาก'); app.clock.skew += 40000; assert.equal((await s('POST', '/api/checkin', body)).s, 400);
