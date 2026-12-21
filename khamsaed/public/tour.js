@@ -9,7 +9,7 @@
   let st = 0; const once = () => { if (st++) return; const s = document.createElement('style'); s.textContent = css; document.head.append(s); };
   const seen = k => { try { return !!localStorage.getItem('ks_tour_' + k); } catch { return true; } }, mark = k => { try { localStorage.setItem('ks_tour_' + k, '1'); } catch {} };
   function start(key, steps, { force } = {}) {
-    if (!force && seen(key)) return; const list = steps.filter(s => !s.el || document.querySelector(s.el)); if (!list.length) return; once(); mark(key);
+    if (!force && seen(key)) return; if (!force && document.querySelector('dialog[open]')) { const w = setInterval(() => { if (!document.querySelector('dialog[open]')) { clearInterval(w); start(key, steps); } }, 800); return; } const list = steps.filter(s => !s.el || document.querySelector(s.el)); if (!list.length) return; once(); mark(key);
     document.querySelector('.tr-o')?.remove(); const o = document.createElement('div'); o.className = 'tr-o'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.innerHTML = '<div class="sp"></div><div class="bx" aria-live="polite"></div>'; document.body.append(o);
     const sp = o.querySelector('.sp'), bx = o.querySelector('.bx'); let i = 0;
     const place = () => { const s = list[i], el = s.el && document.querySelector(s.el); let r = el?.getBoundingClientRect();

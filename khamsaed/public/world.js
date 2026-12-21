@@ -410,7 +410,8 @@ const collide = (p, r = .3) => { p.x = Math.max(-BX, Math.min(BX, p.x)); p.z = M
 const dist2 = a => { const m = people.get(myId); return m ? (m.g.position.x - a.x) ** 2 + (m.g.position.z - a.z) ** 2 : 1e9; };
 let near = null;
 const nearest = () => { let best = null, bd = 1e9; for (const a of acts) { if (a.dyn) { const p = a.dyn(); a.x = p.x; a.z = p.z; } const d = dist2(a); if (d < a.r * a.r && d < bd) { bd = d; best = a; } } return best; };
-const panel = (html, cls = '') => { const d = $('#pn'); d.className = cls; d.innerHTML = `<div class="st">${html}</div>`; if (!d.open) d.showModal(); d.querySelector('[data-x]')?.addEventListener('click', () => d.close()); return d; };
+const panel = (html, cls = '') => { const d = $('#pn'); d.className = cls; d.innerHTML = `<div class="st">${html}</div>`; if (!d.open) d.showModal(); return d; };
+$('#pn').addEventListener('click', e => { const d = $('#pn'), r = d.getBoundingClientRect(), out = e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); if (e.target.closest('[data-x]') || out) d.close(); });
 const head = t => `<div class="row sp"><h2>${t}</h2><button class="icon ghost" data-x aria-label="ปิด">✕</button></div>`;
 const classLink = TEACH ? `/app#/r/${ROOM}` : `/s#/c/${KEY}`;
 let ringT = 0, spin = 0;
@@ -580,4 +581,4 @@ const start = () => { started = true; $('#load').classList.add('out'); setTimeou
   const go = () => { ambStart(CFG.amb || 'none'); removeEventListener('pointerdown', go); removeEventListener('keydown', go); }; addEventListener('pointerdown', go); addEventListener('keydown', go); };
 addEventListener('langchange', () => { drawBoard(); drawStar(); drawMoodBoard(); chatState(); });
 Promise.race([Promise.all([document.fonts?.load(`600 40px Prompt`), new Promise(r => headImg.complete ? r() : (headImg.onload = headImg.onerror = r))]), new Promise(r => setTimeout(r, 2500))]).finally(() => { buildRoom(); connect(); frame(); });
-window.__w3 = { scene, people, get me() { return people.get(myId); }, cam, R, setYaw: y => camYaw = y, setCam: (h, d) => { camH = h; camD = d; }, openEditor, emote: e => sendEmote(e) };
+window.__w3 = { scene, people, get me() { return people.get(myId); }, get myId() { return myId; }, get acts() { return acts; }, get near() { return near; }, get cfg() { return CFG; }, get W() { return W; }, get D() { return D; }, cam, R, setYaw: y => camYaw = y, setCam: (h, d) => { camH = h; camD = d; }, openEditor, doAct: k => doAct(acts.find(a => a.k === k)), personCard, emote: e => sendEmote(e) };

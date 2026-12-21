@@ -179,7 +179,7 @@ const moodCard = c => { if (!c.length) return ''; const on = c.filter(x => x.moo
 async function draw(first) {
   const prevXp = G?.xp, gP = loadG(), bP = (Boost.set({ K, toast, buddy, refresh: () => draw(), rerender: () => draw() }), Boost.load(K));
   try { D = await api('GET', '/api/s/' + K); } catch (x) { if (ROOM) { put(null); K = null; return askCode('กรุณายืนยันตัวตนอีกครั้ง'); } if (hub().length) { store('ks_hub', hub().filter(k => k !== K)); return classes(); } throw x; }
-  document.title = `${D.subject || D.room} · น้องคำแสด`;
+  if (!ROOM && !hub().includes(K)) addHub([K]); document.title = `${D.subject || D.room} · น้องคำแสด`;
   const todo = D.list.filter(a => a.status === 'todo' || a.status === 'redo'), sent = D.list.filter(a => !todo.includes(a)), late = todo.filter(a => D.now > a.due);
   const card = a => { const [sl, sc] = ST[a.status], closed = a.status === 'todo' && D.now > a.due && !a.late_ok, can = a.status !== 'done' && !closed, links = (a.links || '').split('\n').filter(Boolean), empty = !a.files.length && !links.length && !a.text;
     return `<details class="card as" id="a${a.id}" ${String(a.id) === want || (todo.length === 1 && tab === 'work') ? 'open' : ''}><summary><div style="min-width:0">${a.topic ? `<small style="color:var(--sky-d);font-weight:600" translate="no">${esc(a.topic)}</small><br>` : ''}<b class="wrap" style="font-size:17px" translate="no">${esc(a.title)}</b><br><small>กำหนดส่ง ${th(a.due)}${a.status === 'todo' && D.now > a.due ? ' · <span class="no">เลยกำหนด</span>' : ''}</small></div><span class="chip ${sc}">${sl}</span></summary>
