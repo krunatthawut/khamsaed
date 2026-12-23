@@ -85,3 +85,13 @@ dialog.full{width:100vw;max-width:none;height:100dvh;max-height:none;border-radi
 .lpcs{display:grid;gap:10px}.lpc{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:16px;background:#fff;text-decoration:none;color:inherit;overflow:hidden}
 .lpc.has{grid-template-columns:120px minmax(0,1fr)}.lpc img{grid-row:span 3;width:120px;height:80px;object-fit:cover;border-radius:10px}.lpc .lpi{grid-row:span 3;color:#0369a1}.lpc.has .lpi{display:none}.lpc .u{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lpc .lpt{font-size:14px}.lpc small{color:#0369a1;font-weight:600}
 .pdfv{width:100%;height:min(70vh,520px);border:1px solid var(--line);border-radius:14px;background:#fff;margin-top:10px}
+/* อัปเดตสด: งานที่นักเรียนส่งขึ้นเองทันที */
+.livep{display:none;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;color:#0b7a3e;background:#e8f8ef;border:1px solid #b6ebcd;white-space:nowrap}
+.livep i{width:8px;height:8px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 0 rgba(22,163,74,.6);animation:livepulse 2s infinite}
+body.live-on .livep{display:inline-flex}
+@keyframes livepulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)}70%{box-shadow:0 0 0 8px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
+.flash{animation:flashrow 2.4s ease-out}
+@keyframes flashrow{0%{background:#d9f2ff;box-shadow:0 0 0 3px #7dd3fc}100%{background:transparent;box-shadow:0 0 0 0 transparent}}
+.srow{border-radius:10px}
+.edn{color:#a15c00;font-weight:600}
+@media (prefers-reduced-motion:reduce){.livep i,.flash{animation:none}}

@@ -1,6 +1,7 @@
 // น้องคำแสด · หน้าครู (ใช้ hash เป็นเส้นทาง: #/ ห้องทั้งหมด, #/r/ID งาน, #/r/ID/a/AID, #/r/ID/people, grades, att, set, #/admin)
 {
 const $ = s => document.querySelector(s), A = $('#app'), D = $('#dlg');
+const T = x => window.I18N?.t ? I18N.t(x) : x;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const TZ = { timeZone: 'Asia/Bangkok' }, dt = s => new Date(s.length > 10 ? s + '+07:00' : s + 'T12:00:00+07:00');
 const LOC = () => (window.LANG || 'th') === 'en' ? 'en-GB' : 'th-TH';
@@ -40,7 +41,7 @@ const stats = a => { const t = tgt(a), c = { all: t.length, sent: 0, wait: 0, do
 const late = a => now() > a.due;
 
 // ---------- โครงหน้า ----------
-const top = crumb => `<header class="top"><div class="w"><a class="brand" href="#/"><img src="/icon-192.png" alt="">${crumb ? '' : '<span class="hide-s">น้องคำแสด</span>'}</a>${crumb ? `<span class="crumb">${crumb}</span>` : `<nav class="mainnav" aria-label="เมนูหลัก"><a href="#/" ${!location.hash.match(/^#\/(dash|account|admin)/) ? 'aria-current="page"' : ''}>${ic('home')}<span>ห้องเรียน</span></a><a href="#/dash" ${location.hash.startsWith('#/dash') ? 'aria-current="page"' : ''}>${ic('chart')}<span>แดชบอร์ด</span></a></nav>`}<span style="margin-right:auto"></span><button class="icon ghost lang" data-do="lang" aria-label="Language">${ic('globe')}<span>${(window.LANG || 'th') === 'th' ? 'EN' : 'TH'}</span></button>${me.owner ? `<a class="btn ghost" href="#/admin">${ic('shield')}<span class="hide-s">ผู้ดูแลระบบ</span></a>` : ''}<button class="icon ghost helpb" data-do="help" aria-label="วิธีใช้" title="วิธีใช้">?</button><button class="avb" data-do="menu" aria-label="บัญชีของฉัน">${avatar(me, 38)}</button></div></header>${me.drive && !me.drive.ok ? `<div class="w"><div class="soft row sp" style="margin-top:14px;border-color:#ffd59a;background:#fff8ec"><span>การเชื่อม Google Drive หลุด งานใหม่จะเก็บในระบบชั่วคราวจนกว่าจะเชื่อมใหม่</span><button class="sky" data-do="gconnect">${ic('gdrive')}เชื่อมใหม่</button></div></div>` : ''}${me.active ? '' : '<div class="w"><p class="soft no" style="margin-top:14px">หมดอายุการใช้งาน ยังดูและดาวน์โหลดข้อมูลได้ แต่สั่งงานและทวงไม่ได้จนกว่าจะต่ออายุ ติดต่อผู้ดูแลระบบ</p></div>'}`;
+const top = crumb => `<header class="top"><div class="w"><a class="brand" href="#/"><img src="/icon-192.png" alt="">${crumb ? '' : '<span class="hide-s">น้องคำแสด</span>'}</a>${crumb ? `<span class="crumb">${crumb}</span>` : `<nav class="mainnav" aria-label="เมนูหลัก"><a href="#/" ${!location.hash.match(/^#\/(dash|account|admin)/) ? 'aria-current="page"' : ''}>${ic('home')}<span>ห้องเรียน</span></a><a href="#/dash" ${location.hash.startsWith('#/dash') ? 'aria-current="page"' : ''}>${ic('chart')}<span>แดชบอร์ด</span></a></nav>`}<span style="margin-right:auto"></span><span class="livep" role="status" title="งานที่นักเรียนส่งจะขึ้นเองทันที ไม่ต้องรีเฟรช"><i aria-hidden="true"></i><span class="hide-s">อัปเดตสด</span></span><button class="icon ghost lang" data-do="lang" aria-label="Language">${ic('globe')}<span>${(window.LANG || 'th') === 'th' ? 'EN' : 'TH'}</span></button>${me.owner ? `<a class="btn ghost" href="#/admin">${ic('shield')}<span class="hide-s">ผู้ดูแลระบบ</span></a>` : ''}<button class="icon ghost helpb" data-do="help" aria-label="วิธีใช้" title="วิธีใช้">?</button><button class="avb" data-do="menu" aria-label="บัญชีของฉัน">${avatar(me, 38)}</button></div></header>${me.drive && !me.drive.ok ? `<div class="w"><div class="soft row sp" style="margin-top:14px;border-color:#ffd59a;background:#fff8ec"><span>การเชื่อม Google Drive หลุด งานใหม่จะเก็บในระบบชั่วคราวจนกว่าจะเชื่อมใหม่</span><button class="sky" data-do="gconnect">${ic('gdrive')}เชื่อมใหม่</button></div></div>` : ''}${me.active ? '' : '<div class="w"><p class="soft no" style="margin-top:14px">หมดอายุการใช้งาน ยังดูและดาวน์โหลดข้อมูลได้ แต่สั่งงานและทวงไม่ได้จนกว่าจะต่ออายุ ติดต่อผู้ดูแลระบบ</p></div>'}`;
 const cctx = () => ({ A, api, esc, toast, th, ic, R, head: () => st + top(esc(R.name)) + roomTabs() });
 const roomTabs = () => { const t = [['', 'งาน'], ['posts', 'ประกาศ'], ['works', 'ผลงาน'], ['vr', 'ห้องเรียนเสมือน'], ['world', 'โลก 3D'], ['boost', 'แรงจูงใจ'], ['people', 'นักเรียน'], ['grades', 'คะแนน'], ['att', 'เช็กชื่อ'], ['set', 'ตั้งค่า']]; return `<nav class="tabs w" aria-label="เมนูห้อง">${t.map(([k, n]) => `<a href="#/r/${R.id}${k ? '/' + k : ''}" ${(route.tab || '') === k ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`; };
 const st = `<style>
@@ -188,7 +189,8 @@ function assignment() {
   <div class="tiles">${tile('all', c.all, 'มอบหมาย', '')}${tile('miss', c.miss, 'ยังไม่ส่ง', '')}${tile('wait', c.wait, 'รอตรวจ', '')}${tile('done', c.done, 'ตรวจแล้ว', '')}</div>
   ${c.miss ? `<div class="soft st"><div class="row sp"><b>ทวงคนที่ยังไม่ส่ง ${c.miss} คน</b><div class="row">${R.linked ? `<button class="go" data-do="remind">${ic('bell')}ทวงในกลุ่ม LINE</button>` : ''}<button data-do="copyT">${ic('copy')}คัดลอกข้อความทวง</button></div></div><pre>${esc(a.text)}</pre></div>` : ''}
   <h3 style="margin:24px 0 8px">งานของนักเรียน</h3><div class="card" style="padding:4px 16px">${list.map(s => { const b = sub(a, s), n = b ? R.files.filter(f => f.sub_id === b.id).length + (b.links ? b.links.split('\n').filter(Boolean).length : 0) : 0;
-    return `<div class="row sp" style="padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1 1 180px"><b>${s.no}. ${esc(s.name)}</b><br><small>${b ? `${th(b.at)}${b.at > a.due ? ' · <span class="no">ส่งช้า</span>' : ''}${n ? ` · แนบ ${n}` : ''}` : ''}</small></div>${b?.mark && !n && !b.text ? '<span class="chip c-ok">' + ic('check', 'style="width:14px;height:14px"') + ' ทำแล้ว ไม่มีไฟล์</span>' : ''}<span class="chip ${!b ? 'c-red' : b.status === 'graded' ? 'c-ok' : b.status === 'redo' ? 'c-amb' : 'c-sky'}">${!b ? 'ยังไม่ส่ง' : b.status === 'graded' ? `${b.score}/${a.max}` : b.status === 'redo' ? 'ให้แก้' : 'รอตรวจ'}</span><button data-do="grade" data-id="${s.id}">${b ? 'ตรวจ' : 'บันทึก'}</button></div>`; }).join('') || '<p class="mut" style="padding:18px 0">ไม่มีรายการ</p>'}</div></main>`;
+    const ed = !b && (R.editing || []).some(([x, y]) => x === a.id && y === s.id);
+    return `<div class="row sp srow" data-live="${a.id}:${s.id}" style="padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1 1 180px"><b>${s.no}. ${esc(s.name)}</b><br><small>${b ? `${th(b.at)}${b.at > a.due ? ' · <span class="no">ส่งช้า</span>' : ''}${n ? ` · แนบ ${n}` : ''}` : ed ? '<span class="edn">✏️ <span>แนบงานไว้แต่ยังไม่กดส่ง</span></span>' : ''}</small></div>${b?.mark && !n && !b.text ? '<span class="chip c-ok">' + ic('check', 'style="width:14px;height:14px"') + ' ทำแล้ว ไม่มีไฟล์</span>' : ''}<span class="chip ${!b ? 'c-red' : b.status === 'graded' ? 'c-ok' : b.status === 'redo' ? 'c-amb' : 'c-sky'}">${!b ? 'ยังไม่ส่ง' : b.status === 'graded' ? `${b.score}/${a.max}` : b.status === 'redo' ? 'ให้แก้' : 'รอตรวจ'}</span><button data-do="grade" data-id="${s.id}">${b ? 'ตรวจ' : 'บันทึก'}</button></div>`; }).join('') || '<p class="mut" style="padding:18px 0">ไม่มีรายการ</p>'}</div></main>`;
   if (c.all && !c.miss) buddy.react('celebrate', 'ส่งครบทุกคนแล้ว เก่งมาก!', 2500); else if (late(a) && c.miss > c.all / 2) buddy.react('stressed', 'เลยกำหนดแล้วยังค้างเยอะ ทวงเลยไหมคะ', 2500);
   Kham.tips = [['แตะตัวเลขด้านบนเพื่อกรองรายชื่อ', 'happy'], ['นักเรียนเห็นแค่สถานะ กำลังตรวจ หรือ ตรวจแล้ว ไม่เห็นคะแนน', 'think'], ['ส่งกลับให้แก้ นักเรียนจะเห็นความเห็นของครู', 'fun']];
 }
@@ -387,7 +389,7 @@ function works() {
     const inner = imgs.length > 1 ? `<div class="col c${Math.min(4, imgs.length)}">${imgs.slice(0, 4).map(f => `<img src="/file/${f.id}" alt="" loading="lazy">`).join('')}</div>` : imgs.length ? `<img src="/file/${imgs[0].id}" alt="" loading="lazy">`
       : links.length ? `<div class="lp" data-lp="${esc(links[0])}"><span class="lpi">${ic('link')}</span><small translate="no">${esc(hostOf(links[0]))}</small></div>` : oth.length ? fileCard(oth[0]) : b.text ? `<div class="tx" translate="no">${esc(b.text.slice(0, 300))}</div>` : b.mark ? `<div class="fc ok">${ic('check')}<small>ทำแล้ว</small></div>` : ic('task');
     const n = fs.length + links.length, badge = b.status === 'graded' ? `<span class="chip c-ok badge">${b.score}/${a.max}</span>` : b.status === 'redo' ? '<span class="chip c-amb badge">ให้แก้</span>' : '<span class="chip c-sky badge">รอตรวจ</span>';
-    return `<button class="wk" data-do="wk" data-s="${s.id}" data-a="${a.id}"><div class="th">${inner}${badge}${n > 1 ? `<span class="chip c-sil more">+${n - 1}</span>` : ''}</div><div class="cap"><b translate="no">${s.no}. ${esc(s.name)}</b><small>${n ? `${n} ชิ้น · ` : b.mark ? 'ทำแล้ว · ' : ''}${th(b.at)}</small></div></button>`; };
+    return `<button class="wk" data-do="wk" data-s="${s.id}" data-a="${a.id}" data-live="${a.id}:${s.id}"><div class="th">${inner}${badge}${n > 1 ? `<span class="chip c-sil more">+${n - 1}</span>` : ''}</div><div class="cap"><b translate="no">${s.no}. ${esc(s.name)}</b><small>${n ? `${n} ชิ้น · ` : b.mark ? 'ทำแล้ว · ' : ''}${th(b.at)}</small></div></button>`; };
   const as = R.assignments.filter(a => worksA === 'all' || String(a.id) === worksA);
   const groups = [...R.topics.map(t => [t.name, as.filter(a => a.topic_id === t.id)]), ['ไม่มีหัวข้อ', as.filter(a => !a.topic_id)]].filter(g => g[1].length);
   const body = groups.map(([n, l]) => { const inner = l.map(a => { const subs = R.subs.filter(b => b.a === a.id).map(b => [b, R.students.find(s => s.id === b.s)]).filter(([, s]) => s && (!worksQ || s.name.includes(worksQ) || String(s.no) === worksQ)).sort((x, y) => x[1].no - y[1].no);
@@ -555,7 +557,7 @@ A.addEventListener('submit', async e => { if (e.target.id !== 'fset') return; e.
 // ---------- เส้นทาง ----------
 const load = async () => { const [x, dl] = await Promise.all([api('GET', '/rooms/' + R.id), api('GET', '/drafts').catch(() => [])]); R = x; R.drafts = dl.filter(d => d.rooms.includes(R.id)); if (route.tab === 'att') await loadAtt(); render(); };
 async function render() {
-  if (!me) return auth();
+  if (!me) { liveStop(); return auth(); } if (!es) live();
   const h = location.hash, m = h.match(/^#\/r\/(\d+)(?:\/(a)\/(\d+)|\/(\w+))?/);
   if (h === '#login' || h === '#signup') return go('#/');
   if (h.startsWith('#/drive')) { const q = new URLSearchParams(h.split('?')[1] || ''), E = { state: 'หมดเวลาหรือเปิดหลายหน้าต่าง ลองใหม่อีกครั้ง', scope: 'ต้องติ๊กอนุญาตให้เข้าถึง Google Drive ด้วยนะคะ', denied: 'ยกเลิกการเชื่อมแล้ว', token: 'เชื่อมไม่สำเร็จ ลองใหม่อีกครั้ง', login: 'กรุณาเข้าสู่ระบบก่อน' };
@@ -571,8 +573,27 @@ async function render() {
   }
   route = {}; R = null; rooms = await api('GET', '/rooms'); home();
 }
+// ---------- เรียลไทม์: นักเรียนส่งปุ๊บ ครูเห็นปั๊บ (ไม่ต้องรีเฟรช) ----------
+let es = null, liveQ = [], liveT = null;
+const LIVE_TABS = { '': () => classwork(), a: () => assignment(), works: () => works(), grades: () => grades(), vr: () => vr(true) };
+const liveBusy = () => { const a = document.activeElement; return !!a && A.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(a.type))); };
+const liveToast = evs => { const t = evs.filter(e => e.kind === 'turnin'), u = evs.filter(e => e.kind === 'unsubmit');
+  if (t.length === 1) toast(`📥 ${t[0].no}. ${t[0].name} ${T('ส่งงาน')} “${t[0].title}”`, 'happy'); else if (t.length > 1) toast(`📥 ${T('มีงานส่งใหม่')} ${t.length} ${T('รายการ')}`, 'happy');
+  if (u.length) setTimeout(() => toast(`↩️ ${u[0].no}. ${u[0].name} ${T('ยกเลิกการส่ง')} “${u[0].title}”${u.length > 1 ? ` (+${u.length - 1})` : ''}`, 'think'), t.length ? 2600 : 0); };
+const liveRun = async () => { liveT = null; if (!liveQ.length || !me) return; if (liveBusy()) { liveT = setTimeout(liveRun, 1500); return; }
+  const evs = liveQ.splice(0), y = scrollY, h = location.hash; if (evs.some(e => e.kind !== 'grade')) liveToast(evs);
+  try {
+    if (R && route.id === R.id && evs.some(e => e.room === R.id)) { const x = await api('GET', '/rooms/' + R.id); x.drafts = R.drafts; R = x; if (location.hash !== h || liveBusy()) return; const f = LIVE_TABS[route.tab]; if (f) { await f(); scrollTo(0, y); A.querySelectorAll('[data-live]').forEach(el => { if (evs.some(e => el.dataset.live === `${e.a}:${e.s}`)) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }); } }
+    else if (h.startsWith('#/dash')) { await dashboard(); scrollTo(0, y); }
+    else if (!R && !h.startsWith('#/account') && !h.startsWith('#/admin')) { rooms = await api('GET', '/rooms'); home(); scrollTo(0, y); }
+  } catch {} };
+const live = () => { if (es || !window.EventSource) return; es = new EventSource('/api/events');
+  es.onopen = () => document.body.classList.add('live-on');
+  es.onerror = () => { document.body.classList.remove('live-on'); if (es.readyState === 2) { es = null; setTimeout(() => me && live(), 5000); } };
+  es.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch { return; } if (d.t !== 'sub') return; liveQ.push(d); clearTimeout(liveT); liveT = setTimeout(liveRun, 700); }; };
+const liveStop = () => { es?.close(); es = null; document.body.classList.remove('live-on'); };
 let last = location.hash; addEventListener('hashchange', () => { if (D.open) D.close(); render(); if (location.hash.split('/').length !== last.split('/').length) scrollTo(0, 0); last = location.hash; });
-api('GET', '/me').then(async x => { me = x; if (!localStorage.getItem('ks_lang')) window.I18N?.set(me.lang); rooms = await api('GET', '/rooms'); buddy = Kham.buddy(); render(); }).catch(() => { buddy = Kham.buddy(); buddy.el.parentElement.hidden = true; if (!/^#(login|signup)$/.test(location.hash)) location.hash = '#login'; auth(); });
+api('GET', '/me').then(async x => { me = x; live(); if (!localStorage.getItem('ks_lang')) window.I18N?.set(me.lang); rooms = await api('GET', '/rooms'); buddy = Kham.buddy(); render(); }).catch(() => { buddy = Kham.buddy(); buddy.el.parentElement.hidden = true; if (!/^#(login|signup)$/.test(location.hash)) location.hash = '#login'; auth(); });
 addEventListener('hashchange', () => { if (buddy) buddy.el.parentElement.hidden = !me; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
