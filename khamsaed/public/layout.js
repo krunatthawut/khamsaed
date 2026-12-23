@@ -24,7 +24,7 @@
   const plan = (key, n) => { const l = L[key] || L.groups4, s = l.f(Math.max(1, n)); let x1 = 1e9, x2 = -1e9, z1 = 1e9, z2 = -1e9;
     const desks = s.map(p => { const dx = Math.sin(p.ry) * .55, dz = Math.cos(p.ry) * .55; return { x: p.x + dx, z: p.z + dz, ry: p.ry }; });
     for (const p of [...s, ...desks]) { x1 = Math.min(x1, p.x); x2 = Math.max(x2, p.x); z1 = Math.min(z1, p.z); z2 = Math.max(z2, p.z); }
-    const W = Math.max(16, Math.ceil(x2 - x1 + 6)), D = Math.max(12, Math.ceil(z2 - z1 + 8.5)), ox = -(x1 + x2) / 2, oz = -D / 2 + 4.6 - z1;
+    const W = Math.max(20, Math.ceil(x2 - x1 + 7)), D = Math.max(16, Math.ceil(z2 - z1 + 10)), ox = -(x1 + x2) / 2, oz = -D / 2 + 5.4 - z1;
     const sh = p => ({ ...p, x: p.x + ox, z: p.z + oz });
     return { seats: s.map(sh), desks: desks.map(sh), W: W + (W % 2), D: D + (D % 2) }; };
   window.Layout = { L, plan };

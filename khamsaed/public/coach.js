@@ -28,7 +28,7 @@
 .co-hero h2,.co-hero p{color:#fff}
 .co-lay{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.co-lay button{display:grid;gap:4px;padding:8px;border-radius:16px;text-align:left;align-content:start;white-space:normal;min-height:0}.co-lay button svg{width:100%!important;height:auto!important;aspect-ratio:1;border-radius:10px;background:#fff;flex:none}.co-lay b{font-size:14px}.co-lay small{font-size:12px;color:var(--mut);line-height:1.35}.co-lay [aria-pressed=true]{border-color:#0b97dc;box-shadow:0 0 0 3px rgba(14,165,233,.35);background:#f0f9ff}
 .co-th{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}.co-th button{display:grid;gap:6px;text-align:left;align-content:start;white-space:normal;min-height:0;padding:12px;border-radius:16px}.co-th .sw2{height:34px;border-radius:10px}.co-th small{font-size:12px;color:var(--mut);line-height:1.4}.co-th [aria-pressed=true]{border-color:#0b97dc;box-shadow:0 0 0 3px rgba(14,165,233,.35)}
-.co-dec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:6px 16px}.co-dec .chk{align-items:flex-start}.co-dec small{display:block;color:var(--mut);font-size:12px}.co-hero::before{content:"";position:absolute;inset:0 0 55%;background:linear-gradient(180deg,rgba(255,255,255,.3),transparent);pointer-events:none}
+.co-dec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:6px 16px}.co-dec .chk{align-items:flex-start}.co-dec small{display:block;color:var(--mut);font-size:12px}#coBoard .chk{align-items:flex-start}#coBoard .chk small{display:block;color:var(--mut);font-size:12px}.co-hero::before{content:"";position:absolute;inset:0 0 55%;background:linear-gradient(180deg,rgba(255,255,255,.3),transparent);pointer-events:none}
 `; document.head.append(css);
   const MAS = {
     body: { s: 'ร่างกาย', n: 1, t: 'ความต้องการทางกาย', d: 'นักเรียนที่บอกว่ารู้สึกแย่มาก หรือแจ้งว่าไม่สบาย หิว เหนื่อย', tip: 'ทักถามรายคน ให้พักหรือดื่มน้ำ ประสานห้องพยาบาลหรืออาหารกลางวัน ความต้องการขั้นนี้ต้องได้รับก่อน การเรียนจึงจะได้ผล', miss: 'ต้องดูแลวันนี้' },
@@ -95,7 +95,7 @@
   // ---------- โลก 3D ----------
   async function world(c) { C = c; const { esc, th } = c; clearInterval(tmr);
     try { X = await c.api('GET', `/rooms/${c.R.id}/chat`); } catch (x) { return c.toast(x.message, 'sad'); }
-    const st = c.R.students || [], mutes = new Map(X.mutes.map(m => [m.student_id, m])), [thm = 'bright', amb = 'none'] = String(c.R.theme || 'bright:none').split(':'); let dec; try { dec = JSON.parse(c.R.decor || 'null') || ['rules', 'mindset', 'calm', 'reading', 'plants']; } catch { dec = ['rules', 'mindset', 'calm', 'reading', 'plants']; }
+    const st = c.R.students || [], mutes = new Map(X.mutes.map(m => [m.student_id, m])), [thm = 'bright', amb = 'none'] = String(c.R.theme || 'bright:none').split(':'); const bd = { draw: 'pick', bg: 'white', seat: true, ...(c.R.board || {}) }; let dec; try { dec = JSON.parse(c.R.decor || 'null') || ['rules', 'mindset', 'calm', 'reading', 'plants']; } catch { dec = ['rules', 'mindset', 'calm', 'reading', 'plants']; }
     c.A.innerHTML = c.head() + `<main class="w" style="padding:20px 0 120px">
     <div class="co-hero"><div class="st" style="gap:8px;position:relative"><h2>ห้องเรียน 3D ของห้องนี้</h2><p>นักเรียนเดินในห้อง คุยกัน ส่งหัวใจ และดูงานบนกระดาน ครูเข้าไปประกาศ เรียกรวม และดูแลได้</p><div class="row"><a class="btn go big" href="/world?room=${c.R.id}" target="_blank" rel="noopener">เข้าห้อง 3D</a><span class="chip c-sil">ออนไลน์ ${X.online.length} คน</span></div></div><div style="font-size:72px;position:relative" aria-hidden="true">🏫</div></div>
     <div class="co-g" style="margin-top:18px">
@@ -109,6 +109,12 @@
     </div>
     <div class="card st" style="margin-top:18px"><h3>จัดโต๊ะในห้อง 3D</h3><p class="mut">ที่นั่งมีครบตามจำนวนนักเรียน (${st.length} คน) พร้อมป้ายชื่อบนโต๊ะ เปลี่ยนแล้วทุกคนในห้องเห็นทันที</p>
       <div class="co-lay">${Object.entries(window.Layout.L).map(([k, l]) => `<button data-lay="${k}" aria-pressed="${(c.R.layout || 'groups4') === k}">${laySvg(k, Math.max(1, st.length))}<b>${l.th}</b><small>${l.why}</small></button>`).join('')}</div></div>
+    <div class="card st" style="margin-top:18px" id="coBoard"><h3>กระดานหน้าห้องและโหมดสอน</h3>
+      <p class="mut">ในห้อง 3D ครูกด <b>🖊️ กระดาน</b> เพื่อเขียน (ปากกา ไฮไลต์ ยางลบ เส้น ลูกศร รูปทรง ข้อความ) กด <b>📺 จอ</b> เพื่อเปิด YouTube, Google Slides, Docs, Drive, Canva หรือใส่รูปบนกระดานแล้วเขียนทับ ทุกคนดูพร้อมกัน และกด <b>🎓 เริ่มสอน</b> ให้นักเรียนทุกคนนั่งประจำที่ เดินเล่นและใช้ของเล่นไม่ได้จนกว่าครูจะจบการสอน นักเรียนยกมือ ปรบมือ และส่งอีโมจิได้</p>
+      <div class="co-g"><div class="st"><b>ใครเขียนกระดานได้</b>${[['off', 'ครูคนเดียว', 'นักเรียนดูอย่างเดียว'], ['pick', 'คนที่ครูเชิญ (แนะนำ)', 'นักเรียนยกมือ ครูกดเชิญทีละคน'], ['all', 'ทุกคน', 'เหมาะกับกิจกรรมระดมความคิด']].map(([k, n, d]) => `<label class="chk"><input type="radio" name="bdraw" data-bset="draw" value="${k}" ${bd.draw === k ? 'checked' : ''}><span><b>${n}</b><small>${d}</small></span></label>`).join('')}</div>
+        <div class="st"><label>พื้นกระดาน<select data-bset="bg">${[['white', 'ไวต์บอร์ด'], ['green', 'กระดานดำ (เขียว)'], ['grid', 'ตาราง'], ['lines', 'เส้นบรรทัด'], ['dots', 'จุดไข่ปลา']].map(([k, n]) => `<option value="${k}" ${bd.bg === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label class="chk"><input type="checkbox" data-bset="seat" ${bd.seat ? 'checked' : ''}><span><b>เริ่มสอนอัตโนมัติ</b><small>เมื่อครูเขียนกระดานหรือเปิดจอ นักเรียนจะนั่งประจำที่ทันที</small></span></label>
+          <div class="co-tip">หลักการ: ลดสิ่งรบกวนและเพิ่มเวลาที่ใช้เรียนจริง (Academic Learning Time) ใช้ “ยกมือก่อนพูดหรือเขียน” เป็นกติกาการมีส่วนร่วมที่ชัดเจน และให้ทุกคนเห็นสื่อชัดเท่ากันจากที่นั่งของตัวเอง</div></div></div></div>
     <div class="card st" style="margin-top:18px"><h3>บรรยากาศในชั้นเรียน</h3><p class="mut">เลือกตามกิจกรรมของคาบ แต่ละแบบอ้างอิงแนวคิดการจัดสภาพแวดล้อมการเรียนรู้</p>
       <div class="co-th">${Object.entries(THM).map(([k, [n, d, [a, b]]]) => `<button data-thm="${k}" aria-pressed="${thm === k}"><span class="sw2" style="background:linear-gradient(90deg,${a} 0 70%,${b} 70%)"></span><b>${n}</b><small>${d}</small></button>`).join('')}</div>
       <h4 style="margin:6px 0 0">ของตกแต่งและมุมต่าง ๆ</h4><div class="co-dec">${Object.entries(DEC).map(([k, [n, d]]) => `<label class="chk"><input type="checkbox" data-dec="${k}" ${dec.includes(k) ? 'checked' : ''}><span><b>${n}</b><small>${d}</small></span></label>`).join('')}</div>
@@ -119,7 +125,8 @@
   }
   // ---------- เหตุการณ์ ----------
   const ok = (t, f) => { C.toast(t, 'happy'); f(C); };
-  const roomSet = async v => { await C.api('PATCH', `/rooms/${C.R.id}`, v); Object.assign(C.R, v.decor ? { decor: JSON.stringify(v.decor) } : v); C.toast('บันทึกแล้ว ห้อง 3D เปลี่ยนทันที', 'happy'); world(C); };
+  const roomSet = async v => { await C.api('PATCH', `/rooms/${C.R.id}`, v); Object.assign(C.R, v.decor ? { decor: JSON.stringify(v.decor) } : v.board ? { board: { ...(C.R.board || {}), ...v.board } } : v); C.toast('บันทึกแล้ว ห้อง 3D เปลี่ยนทันที', 'happy'); world(C); };
+  document.addEventListener('change', async e => { const el = e.target; if (!C || !el.dataset?.bset) return; const k = el.dataset.bset; try { await roomSet({ board: { [k]: k === 'seat' ? el.checked : el.value } }); } catch (x) { C.toast(x.message, 'sad'); } });
   document.addEventListener('click', async e => { if (!C) return; const ly = e.target.closest('[data-lay]'), th = e.target.closest('[data-thm]');
     try { if (ly) return await roomSet({ layout: ly.dataset.lay }); if (th) return await roomSet({ theme: th.dataset.thm + ':' + (String(C.R.theme || '').split(':')[1] || 'none') }); } catch (x) { return C.toast(x.message, 'sad'); } });
   document.addEventListener('click', async e => { const b = e.target.closest('[data-co]'); if (!b || !C) return; const a = b.dataset.co, R = C.R.id;

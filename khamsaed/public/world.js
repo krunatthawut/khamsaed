@@ -1,5 +1,6 @@
 // น้องคำแสด · ห้องเรียน 3D: เดิน คุย แสดงท่าทางและสีหน้า แต่งตัวละคร และใช้ห้องเรียนร่วมกันแบบเรียลไทม์ (three.js + Server-Sent Events)
 import * as THREE from '/vendor/three.module.min.js';
+import { initBoardUI } from '/board.js';
 
 const $ = s => document.querySelector(s), T = s => window.I18N?.t(s) ?? s;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
@@ -12,6 +13,14 @@ const req = async (m, u, b) => { let r; try { r = await fetch(u, { method: m, he
 const post = (p, b) => req('POST', base + p, b);
 let tm; const toast = t => { const x = $('#toast'); x.textContent = t; x.hidden = false; clearTimeout(tm); tm = setTimeout(() => x.hidden = true, 3800); };
 $('#back').href = TEACH ? `/app#/r/${ROOM}/world` : `/s#/c/${KEY}`;
+// กระดานหน้าห้อง จอฉายสื่อ และโหมดสอน (ดู board.js)
+const pname = id => { const av = people.get(id), r = CFG.roster.find(x => x[0] === id); return av ? (av.p.teacher ? tname(av.p.name) : `${av.p.no}. ${av.p.name}`) : r ? `${r[1]}. ${r[2]}` : id; };
+const BD = initBoardUI({ $, T, esc, toast, TEACH, base, req, post,
+  nameOf: id => pname(id),
+  students: () => [...people.values()].filter(a => !a.p.teacher).map(a => ({ id: a.p.id, no: a.p.no, label: `${a.p.no}. ${a.p.name}` })).sort((a, b) => a.no - b.no),
+  setCfg: b => req('PATCH', `/api/rooms/${ROOM}`, { board: b }),
+  react: e => { const me = people.get(myId); if (me) burst(me.g.position, e, 4); },
+  onOpen: o => { if (!o) return; closePanels(); if (TEACH) { const me = people.get(myId); if (me && Math.abs(me.g.position.z + D / 2) > 2) { walkTo = collide(new THREE.Vector3(Math.min(1.4, BOARD.w * .2), 0, -D / 2 + 1)); pendingAct = null; } } } });
 if (TEACH) { document.body.classList.add('teach'); $('#tbar').hidden = false; $('#tMod').href = `/app#/r/${ROOM}/world`; }
 const touch = matchMedia('(pointer:coarse)').matches; if (touch) document.body.classList.add('touch');
 
@@ -62,12 +71,12 @@ const THEMES = {
   focus: { wall: '#f7f7f5', side: '#efeee9', accent: '#64748b', chairs: ['#94a3b8', '#64748b'], hemi: 1.7, sun: 1.8, sc: '#ffffff', bg: '#e8edf2', desk: '#ece3d3', plants: 1 },
   creative: { wall: '#fff8ec', side: '#ffe9cf', accent: '#f97316', chairs: ['#f97316', '#8b5cf6', '#facc15', '#0ea5e9'], hemi: 1.6, sun: 2.2, sc: '#fff0d0', bg: '#ffeedd', desk: '#f3d7a7', plants: 2 } };
 let CFG = { decor: [], roster: [], layout: 'groups4', theme: 'bright' }, MOODS = [], ME = null, myId = null, plantInfo = { stage: 0, n: 0 };
-let W = 16, D = 12, BX = 7.4, BZ = 5.4, PLAN = null;
+let W = 20, D = 16, BX = 9.4, BZ = 7.4, PLAN = null, BOARD = { w: 8.4, h: 3.15, y: 2.5, z: -7.9 }, SCREEN = { m: null, k: 0 }, seatMap = new Map(), LESSON = false, LOCKED = false;
 const RG = new THREE.Group(); scene.add(RG);
 let colliders = [], rings = [], acts = [], fade = [], seats = [];
 const solid = (x, z, w, d) => colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2 });
 // ผืนผ้าใบที่ใช้ซ้ำ
-const boardT = ctex(1280, 512, () => {}), clockT = ctex(256, 256, () => {}), moodT = ctex(900, 620, () => {}), starT = ctex(512, 620, () => {});
+const boardT = (() => { const t = new THREE.CanvasTexture(BD.tex.cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })(), screenT = ctex(1024, 400, () => {}), clockT = ctex(256, 256, () => {}), moodT = ctex(900, 620, () => {}), starT = ctex(512, 620, () => {});
 const headImg = new Image(); headImg.src = '/m/head.webp';
 const wood = ctex(1024, 1024, (g, w, h) => { const cols = ['#d9b384', '#d2a977', '#ddb98c', '#cfa472', '#d6ae7f']; for (let y = 0; y < 16; y++) { let x = -((y * 137) % 300); while (x < w) { const l = 220 + ((x * 7 + y * 31) % 180); g.fillStyle = cols[(y * 3 + Math.abs(x)) % 5]; g.fillRect(x, y * 64, l, 64); g.fillStyle = 'rgba(120,80,40,.18)'; g.fillRect(x, y * 64, 2, 64); x += l; } g.fillStyle = 'rgba(120,80,40,.22)'; g.fillRect(0, y * 64, w, 2); } });
 wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
@@ -76,12 +85,23 @@ const sky = ctex(512, 380, (g, w, h) => { const gr = g.createLinearGradient(0, 0
   g.fillStyle = '#4ade80'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64, h - 10, 52 + (i % 3) * 14, 0, 7); g.fill(); } g.fillStyle = '#22c55e'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(i * 64 + 30, h + 10, 44, 0, 7); g.fill(); } });
 const blobT = ctex(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(11,37,69,.35)'); gr.addColorStop(1, 'rgba(11,37,69,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
 const metal = M('#cbd5e1', { metalness: .7, roughness: .3 }), lampM = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fffbe8', emissiveIntensity: 1.2 });
-const drawBoard = () => redraw(boardT, (g, w, h) => { g.fillStyle = '#fbfdff'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(14,165,233,.08)'; g.lineWidth = 2; for (let y = 60; y < h; y += 60) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+BD.tex.onchange = () => { boardT.needsUpdate = true; };
+const drawBoard = () => BD.tex.setInfo((g, W0, H0) => { const sc = H0 / 512, w = 1280, h = 512; g.translate((W0 - w * sc) / 2, 0); g.scale(sc, sc); if (BD.state.cfg.bg === 'green') { g.fillStyle = 'rgba(251,253,255,.94)'; rr(g, 20, 20, w - 40, h - 40, 26); g.fill(); }
+  g.fillStyle = '#94a3b8'; g.font = `500 24px ${FONT}`; g.fillText('📋 ' + T(TEACH ? 'แตะกระดานเพื่อเขียน หรือเปิดสื่อบนจอ' : 'แตะกระดานเพื่อดูใกล้ ๆ'), 58, 488);
   g.fillStyle = '#0369a1'; g.font = `700 64px ${FONT}`; g.fillText(CFG.subject || CFG.name || T('ห้องเรียน 3D'), 56, 100); g.fillStyle = '#566a85'; g.font = `500 32px ${FONT}`; g.fillText([CFG.subject ? CFG.name : '', CFG.teacher ? tname(CFG.teacher) : ''].filter(Boolean).join(' · '), 58, 150);
   g.fillStyle = '#e0202e'; g.font = `600 34px ${FONT}`; g.fillText(T('งานถัดไป'), 58, 232); g.fillStyle = '#0b2545'; g.font = `600 44px ${FONT}`;
   if (CFG.next) { g.fillText(wrap(g, CFG.next.title, 1100)[0], 58, 290); g.fillStyle = '#566a85'; g.font = `500 30px ${FONT}`; g.fillText(T('ครบกำหนด') + ' ' + new Date(CFG.next.due + '+07:00').toLocaleString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }), 58, 336); } else g.fillText(T('ยังไม่มีงานค้าง เย้!'), 58, 290);
   const go = CFG.goal; if (go && !go.over) { g.fillStyle = '#16a34a'; g.font = `600 30px ${FONT}`; g.fillText('🎯 ' + wrap(g, go.title, 900)[0], 58, 410); rr(g, 58, 432, 760, 30, 15); g.fillStyle = '#e6eef6'; g.fill(); rr(g, 58, 432, Math.max(30, 760 * go.n / go.target), 30, 15); g.fillStyle = go.done ? '#16a34a' : '#0ea5e9'; g.fill(); g.fillStyle = '#0b2545'; g.font = `600 26px ${FONT}`; g.fillText(`${go.n}/${go.target}${go.done ? ' ✓' : ''}`, 840, 456); }
   g.font = `600 30px ${FONT}`; g.fillStyle = '#b45309'; if (CFG.star) g.fillText('🌟 ' + T('ดาวประจำสัปดาห์') + ': ' + CFG.star.name, 860, 232); });
+let scrImg = { v: null, im: null };
+const drawScreen = () => { const m = BD.state.media, on = m && m.kind !== 'img';
+  if (on && m.img && scrImg.v !== m.v) { scrImg = { v: m.v, im: null }; const im = new Image(), v = m.v; im.onload = () => { if (scrImg.v === v) { scrImg.im = im; drawScreen(); } }; im.src = `${base}/mimg?v=${encodeURIComponent(v)}`; }
+  redraw(screenT, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0f1d33'); gr.addColorStop(1, '#0b1220'); g.fillStyle = gr; g.fillRect(0, 0, w, h); if (!on) return;
+    const im = scrImg.v === m.v && scrImg.im; if (im) { const s = Math.max(w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s; g.globalAlpha = .78; g.drawImage(im, (w - iw) / 2, (h - ih) / 2, iw, ih); g.globalAlpha = 1; }
+    const sh = g.createLinearGradient(0, h * .45, 0, h); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.8)'); g.fillStyle = sh; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(224,32,46,.92)'; g.beginPath(); g.arc(w / 2, h / 2 - 20, 54, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(w / 2 - 16, h / 2 - 48); g.lineTo(w / 2 + 28, h / 2 - 20); g.lineTo(w / 2 - 16, h / 2 + 8); g.closePath(); g.fill();
+    g.fillStyle = '#7dd3fc'; g.font = `600 26px ${FONT}`; g.fillText('📺 ' + T(BD.kindName(m.kind)), 30, 46); g.fillStyle = '#fff'; g.font = `600 34px ${FONT}`; g.fillText(wrap(g, m.title || T(BD.kindName(m.kind)), w - 60)[0] || '', 30, h - 64);
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.font = `500 24px ${FONT}`; g.fillText(T('แตะจอเพื่อดูพร้อมกัน'), 30, h - 26); }); };
 const drawClock = () => redraw(clockT, (g) => { const d = new Date(Date.now() + 7 * 36e5), hh = d.getUTCHours() % 12, mm = d.getUTCMinutes(); g.fillStyle = '#fff'; g.beginPath(); g.arc(128, 128, 120, 0, 7); g.fill(); g.lineWidth = 12; g.strokeStyle = '#e0202e'; g.stroke();
   g.fillStyle = '#0b2545'; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.fillRect(128 + Math.sin(a) * 96 - 4, 128 - Math.cos(a) * 96 - 4, 8, 8); } g.lineCap = 'round'; g.strokeStyle = '#0b2545';
   const hand = (a, l, w) => { g.lineWidth = w; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.sin(a) * l, 128 - Math.cos(a) * l); g.stroke(); }; hand((hh + mm / 60) / 12 * Math.PI * 2, 56, 10); hand(mm / 60 * Math.PI * 2, 86, 7); });
@@ -124,7 +144,7 @@ const dispose = o => o.traverse(m => { if (m.isSprite) return; if (!m.geometry?.
 const buildRoom = () => {
   dispose(RG); RG.clear(); colliders = []; rings = []; acts = []; fade = []; seats = [];
   TH = THEMES[CFG.theme] || THEMES.bright; const n = Math.max(1, CFG.roster.length || 1), dec = new Set(CFG.decor || []);
-  PLAN = LY.plan(CFG.layout, n); W = PLAN.W; D = PLAN.D; BX = W / 2 - .6; BZ = D / 2 - .6; const HW = W / 2, HD = D / 2, H = 4;
+  PLAN = LY.plan(CFG.layout, n); W = PLAN.W; D = PLAN.D; BX = W / 2 - .6; BZ = D / 2 - .6; const HW = W / 2, HD = D / 2, H = W >= 20 ? 4.6 : 4, BWm = Math.min(10, Math.max(6.3, W * .42)), BHm = BWm * 720 / 1920, BY = .95 + BHm / 2; BOARD = { w: BWm, h: BHm, y: BY, z: -HD + .1 }; seatMap = new Map();
   wood.repeat.set(W / 5.5, D / 5.5);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), M('#ffffff', { map: wood, roughness: .55 })); floor.material.userData = {}; floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.userData.floor = 1; RG.add(floor); FLOOR = floor;
   const wallM = M(TH.wall, { roughness: .9 }), sideM = M(TH.side, { roughness: .9 });
@@ -141,16 +161,21 @@ const buildRoom = () => {
     if (CFG.theme === 'calm') { const cur = M('#f8fafc', { transparent: true, opacity: .8, side: THREE.DoubleSide }); plane(.5, 2.1, cur, -HW + .12, 2.2, z - 1.3, Math.PI / 2); plane(.5, 2.1, cur, -HW + .12, 2.2, z + 1.3, Math.PI / 2); }
     if (TH.plants >= 2 && dec.has('plants')) potPlant(-HW + .45, z + (i % 2 ? .6 : -.6), .55).position.y = 0; }
   // กระดาน นาฬิกา
-  box(6.6, 2.6, .08, M('#c3ced9', { metalness: .6, roughness: .3 }), 0, 2.1, -HD + .05);
-  const board = plane(6.3, 2.35, new THREE.MeshStandardMaterial({ map: boardT, roughness: .35 }), 0, 2.1, -HD + .1); board.material.userData.keep = 1;
-  box(6.4, .07, .2, M('#c3ced9', { metalness: .6, roughness: .3 }), 0, .8, -HD + .16);
-  const clock = new THREE.Mesh(new THREE.CircleGeometry(.36, 40), new THREE.MeshBasicMaterial({ map: clockT, transparent: true })); clock.position.set(0, 3.65, -HD + .03); RG.add(clock);
-  if (dec.has('rules')) plane(1.2, 1.6, new THREE.MeshStandardMaterial({ map: rulesT, roughness: .7 }), Math.min(HW - 1.2, 4.6), 2.1, -HD + .03);
-  if (dec.has('mindset')) plane(1.2, 1.6, new THREE.MeshStandardMaterial({ map: mindT, roughness: .7 }), -Math.min(HW - 1.2, 4.6), 2.1, -HD + .03);
+  box(BWm + .3, BHm + .25, .08, M('#c3ced9', { metalness: .6, roughness: .3 }), 0, BY, -HD + .05);
+  const board = plane(BWm, BHm, new THREE.MeshStandardMaterial({ map: boardT, roughness: .35 }), 0, BY, -HD + .1); board.material.userData.keep = 1;
+  box(BWm + .1, .07, .2, M('#c3ced9', { metalness: .6, roughness: .3 }), 0, BY - BHm / 2 - .14, -HD + .16);
+  // จอฉายสื่อ: ม้วนลงหน้ากระดานเมื่อครูเปิดสื่อ
+  const scr = new THREE.Group(); scr.position.set(0, BY + BHm / 2 + .24, -HD + .34); RG.add(scr); box(BWm + .45, .17, .2, M('#e2e8f0', { metalness: .45, roughness: .35 }), 0, 0, 0, scr);
+  const sgeo = new THREE.PlaneGeometry(BWm * .97, BHm * 1.04); sgeo.translate(0, -BHm * 1.04 / 2 - .09, 0); const sm = new THREE.Mesh(sgeo, new THREE.MeshBasicMaterial({ map: screenT, toneMapped: false })); sm.material.userData.keep = 1; scr.add(sm);
+  SCREEN = { m: sm, k: SCREEN.k }; sm.scale.y = Math.max(.001, SCREEN.k); sm.visible = SCREEN.k > .01;
+  const clock = new THREE.Mesh(new THREE.CircleGeometry(.36, 40), new THREE.MeshBasicMaterial({ map: clockT, transparent: true })); clock.position.set(Math.min(HW - .7, BWm / 2 + .85), Math.min(H - .5, BY + BHm / 2 - .15), -HD + .03); RG.add(clock);
+  const PX = Math.min(HW - .9, BWm / 2 + 2.05);
+  if (dec.has('rules')) plane(1.2, 1.6, new THREE.MeshStandardMaterial({ map: rulesT, roughness: .7 }), PX, 2.1, -HD + .03);
+  if (dec.has('mindset')) plane(1.2, 1.6, new THREE.MeshStandardMaterial({ map: mindT, roughness: .7 }), -PX, 2.1, -HD + .03);
   // โต๊ะครู
-  const woodM = M('#c89463', { roughness: .5 }), woodD = M('#9c6b3f', { roughness: .55 }), tz = -HD + 1.9;
-  box(2.6, .1, 1.05, woodM, 0, .88, tz); box(2.5, .8, .06, woodD, 0, .45, tz + .48); box(.06, .82, 1, woodD, -1.25, .43, tz); box(.06, .82, 1, woodD, 1.25, .43, tz); solid(0, tz, 2.7, 1.15);
-  globe.position.set(-.8, .93, tz); bell.position.set(.8, .93, tz);
+  const woodM = M('#c89463', { roughness: .5 }), woodD = M('#9c6b3f', { roughness: .55 }), tz = -HD + 2.1, DX = -Math.min(HW - 2.4, BWm / 2 + .1);
+  box(2.6, .1, 1.05, woodM, DX, .88, tz); box(2.5, .8, .06, woodD, DX, .45, tz + .48); box(.06, .82, 1, woodD, DX - 1.25, .43, tz); box(.06, .82, 1, woodD, DX + 1.25, .43, tz); solid(DX, tz, 2.7, 1.15);
+  globe.position.set(DX - .8, .93, tz); bell.position.set(DX + .8, .93, tz);
   // โต๊ะและเก้าอี้นักเรียน ครบตามจำนวน พร้อมป้ายชื่อ (ใช้ InstancedMesh ให้ลื่นแม้ห้องใหญ่)
   const nD = PLAN.desks.length, topG = new THREE.BoxGeometry(.9, .05, .58), legG = new THREE.BoxGeometry(.045, .74, .045), seatG = new THREE.BoxGeometry(.44, .05, .42), backG = new THREE.BoxGeometry(.44, .42, .05);
   const tops = new THREE.InstancedMesh(topG, M(TH.desk, { roughness: .45 }), nD), legs = new THREE.InstancedMesh(legG, metal, nD * 8), cs = new THREE.InstancedMesh(seatG, M('#ffffff', { roughness: .5 }), nD), cb = new THREE.InstancedMesh(backG, M('#ffffff', { roughness: .5 }), nD);
@@ -163,7 +188,7 @@ const buildRoom = () => {
     col.set(TH.chairs[i % TH.chairs.length]); cs.setColorAt(i, col); cb.setColorAt(i, col);
     rings.push({ x: d.x, z: d.z, r: .4 }); const ro = CFG.roster[i];
     if (ro) { const pt = plateT(ro[1], ro[2]); const pm = new THREE.MeshBasicMaterial({ map: pt, transparent: true }); for (const side of [1, -1]) { const p = plane(.34, .095, pm, d.x + fx * .27 * side, .83, d.z + fz * .27 * side, s.ry + (side > 0 ? 0 : Math.PI)); p.renderOrder = 1; } }
-    seats.push({ x: s.x, z: s.z, ry: s.ry, i, pid: ro?.[0] });
+    seats.push({ x: s.x, z: s.z, ry: s.ry, i, pid: ro?.[0] }); if (ro) seatMap.set(ro[0], seats[seats.length - 1]);
     acts.push({ k: 'sit', x: s.x - fx * .3, z: s.z - fz * .3, r: .75, label: ro?.[0] === myId ? 'นั่งที่ของฉัน' : 'นั่งที่โต๊ะ', seat: seats[seats.length - 1] }); });
   tops.instanceMatrix.needsUpdate = legs.instanceMatrix.needsUpdate = cs.instanceMatrix.needsUpdate = cb.instanceMatrix.needsUpdate = true; legs.count = li;
   // ผนังขวา: ประตู สวิตช์ไฟ ดาวประจำสัปดาห์ บอร์ดความรู้สึก
@@ -200,12 +225,12 @@ const buildRoom = () => {
   solid(-HW + 1, HD - 1.1, .95, .95);
   // จุดที่ใช้งานได้
   const A = (o) => { acts.push(o); if (o.mesh) o.mesh.traverse(m => m.userData.act = o); return o; };
-  A({ k: 'board', x: 0, z: tz + 1, r: 2.2, mesh: board, label: 'ดูกระดาน' }); A({ k: 'mood', x: HW - 1.4, z: mz, r: 2, mesh: moodB, label: 'บอร์ดความรู้สึก' }); A({ k: 'star', x: HW - 1.4, z: sz, r: 2, mesh: starB, label: 'ดาวประจำสัปดาห์' });
+  A({ k: 'board', x: 0, z: -HD + 1.3, r: Math.max(2.2, BWm / 2), mesh: board, far: 1, label: TEACH ? 'เขียนกระดาน' : 'ดูกระดานใกล้ ๆ' }); A({ k: 'screen', x: 0, z: -HD + 1.3, r: .01, mesh: sm, far: 1, label: 'ดูจอ' }); A({ k: 'mood', x: HW - 1.4, z: mz, r: 2, mesh: moodB, label: 'บอร์ดความรู้สึก' }); A({ k: 'star', x: HW - 1.4, z: sz, r: 2, mesh: starB, label: 'ดาวประจำสัปดาห์' });
   A({ k: 'plant', x: -HW + 1.8, z: HD - 1.9, r: 1.6, mesh: pg, label: 'รดน้ำต้นไม้' }); A({ k: 'shelf', x: -HW + 4.2, z: HD - 1.1, r: 1.6, mesh: shelf, label: 'ชั้นหนังสือ' }); A({ k: 'piano', x: HW - 5.2, z: HD - 1.3, r: 1.6, mesh: piano, label: 'เล่นเปียโน' });
-  A({ k: 'bell', x: .8, z: tz + .9, r: 1.2, mesh: bell, label: 'กดกริ่ง' }); A({ k: 'globe', x: -.8, z: tz + .9, r: 1.2, mesh: globe, label: 'หมุนลูกโลก' }); if (!TEACH) A({ k: 'help', x: 0, z: tz + .9, r: 1, label: 'ขอความช่วยเหลือจากครู' });
+  A({ k: 'bell', x: DX + .8, z: tz + .9, r: 1.2, mesh: bell, label: 'กดกริ่ง' }); A({ k: 'globe', x: DX - .8, z: tz + .9, r: 1.2, mesh: globe, label: 'หมุนลูกโลก' }); if (!TEACH) A({ k: 'help', x: DX, z: tz + .9, r: 1, label: 'ขอความช่วยเหลือจากครู' });
   A({ k: 'lights', x: HW - 1, z: dz + 1.3, r: 1.1, mesh: sw, label: 'เปิดปิดไฟ' }); A({ k: 'door', x: HW - .9, z: dz, r: .9, mesh: door, label: 'ออกจากห้อง' }); A({ k: 'ball', x: 0, z: 0, r: 1.1, mesh: ball, label: 'เตะบอล', dyn: () => ball.position });
   fade.push(door); ball.position.set(-HW + 3, .22, 0); bv.set(0, 0, 0);
-  scene.background.set(TH.bg); hemi.intensity = TH.hemi; sun.intensity = TH.sun; setLights(lightsOn); drawBoard(); drawStar(); drawMoodBoard(); drawClock();
+  scene.background.set(TH.bg); hemi.intensity = TH.hemi; sun.intensity = TH.sun; setLights(lightsOn); drawBoard(); drawScreen(); drawStar(); drawMoodBoard(); drawClock();
 };
 let FLOOR = null;
 
@@ -379,7 +404,7 @@ const animate = (av, dt, moving, run) => { av.ph += dt * (run ? 13 : 9) * (movin
 // ---------- การควบคุม ----------
 const keys = new Set(); let camYaw = 0, camH = 3.0, camD = innerWidth < innerHeight ? 5.4 : 6.4, joy = { x: 0, y: 0 }, walkTo = null, pendingAct = null, sitting = false, editing = false;
 const typing = () => document.activeElement?.matches('input,textarea,select');
-addEventListener('keydown', e => { if (typing()) { if (e.key === 'Escape') document.activeElement.blur(); return; } const k = e.key.toLowerCase(); if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { keys.add(k); walkTo = null; if (k.startsWith('arrow')) e.preventDefault(); }
+addEventListener('keydown', e => { if (!$('#bd').hidden || !$('#th').hidden || $('#md').open) { keys.clear(); return; } if (typing()) { if (e.key === 'Escape') document.activeElement.blur(); return; } const k = e.key.toLowerCase(); if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { keys.add(k); walkTo = null; if (k.startsWith('arrow')) e.preventDefault(); }
   if (k === 'e' || k === ' ') { if (near) { e.preventDefault(); doAct(near); } } if (k === 'enter') { e.preventDefault(); openChat(true); $('#ci').focus(); } if (k === 'escape') closePanels(); if (/^[1-9]$/.test(k)) sendEmote(Object.keys(GM.EMO)[+k - 1]); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
 { const j = $('#joy'), kn = j.firstElementChild; let id = null, cx = 0, cy = 0; const end = () => { id = null; joy = { x: 0, y: 0 }; kn.style.transform = ''; };
@@ -397,7 +422,8 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const tap = (x, y) => { if (editing) return; ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam);
   const h = ray.intersectObjects([...hits, ...acts.filter(a => a.mesh).map(a => a.mesh), FLOOR].filter(Boolean), true)[0]; if (!h) return; let o = h.object; while (o && !o.userData.pid && !o.userData.act && !o.userData.floor) o = o.parent; if (!o) return;
   if (o.userData.pid) return personCard(o.userData.pid);
-  if (o.userData.act) { const a = o.userData.act; if (a.dyn) { const p = a.dyn(); a.x = p.x; a.z = p.z; } if (dist2(a) < a.r * a.r) return doAct(a); walkTo = new THREE.Vector3(a.x, 0, a.z); pendingAct = a; return; }
+  if (o.userData.act) { const a = o.userData.act; if (a.dyn) { const p = a.dyn(); a.x = p.x; a.z = p.z; } if (dist2(a) < a.r * a.r || a.far || LOCKED) return doAct(a); walkTo = new THREE.Vector3(a.x, 0, a.z); pendingAct = a; return; }
+  if (LOCKED) return toast(T('ตอนนี้ครูกำลังสอน นั่งประจำที่ก่อนนะ'));
   walkTo = h.point.clone(); walkTo.y = 0; pendingAct = null; marker(walkTo); };
 const mk = new THREE.Mesh(new THREE.RingGeometry(.18, .26, 32), new THREE.MeshBasicMaterial({ color: '#0ea5e9', transparent: true, opacity: .9, depthWrite: false })); mk.rotation.x = -Math.PI / 2; mk.visible = false; scene.add(mk); let mkT = 0;
 const marker = p => { mk.position.set(p.x, .02, p.z); mk.visible = true; mkT = .8; };
@@ -417,7 +443,9 @@ const classLink = TEACH ? `/app#/r/${ROOM}` : `/s#/c/${KEY}`;
 let ringT = 0, spin = 0;
 const doAct = async a => { pendingAct = null; const me = people.get(myId); SFX.click();
   try {
-    if (a.k === 'board') { const n = CFG.next, g = CFG.goal; panel(`${head('กระดานหน้าห้อง')}${n ? `<div class="soft"><small class="mut">งานถัดไป</small><br><b translate="no">${esc(n.title)}</b><br><small>ครบกำหนด ${esc(new Date(n.due + '+07:00').toLocaleString(window.LANG === 'en' ? 'en-GB' : 'th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }))}</small></div>` : '<p>ยังไม่มีงานค้าง</p>'}${g && !g.over ? `<div><b>🎯 <span translate="no">${esc(g.title)}</span></b><div class="xpbar" style="margin:6px 0"><i style="width:${g.n / g.target * 100}%"></i></div><small class="mut">${g.n}/${g.target}</small></div>` : ''}<a class="btn go" href="${classLink}">${TEACH ? 'ไปหน้างานของห้อง' : 'ไปส่งงาน'}</a>`); }
+    if (LOCKED && !['board', 'screen', 'help', 'mood', 'star'].includes(a.k)) return toast(T('ตอนนี้ครูกำลังสอน ตั้งใจเรียนก่อนนะ แล้วค่อยเล่นตอนพัก'));
+    if (a.k === 'board') BD.open();
+    else if (a.k === 'screen') { if (BD.state.media && BD.state.media.kind !== 'img') BD.theater(true); else BD.open(); }
     else if (a.k === 'mood') { const l = MOODS.filter(m => m.mood); panel(`${head('บอร์ดความรู้สึก')}${l.length ? `<div class="row" style="gap:6px">${l.map(m => `<span class="chip c-sil" translate="no">${GM.MOOD[m.mood][0]} ${m.no}. ${esc(m.name)}${TEACH && m.vis ? ' · ' + GM.VIS[m.vis][0] : ''}</span>`).join('')}</div>` : '<p class="mut">ยังไม่มีใครแชร์ความรู้สึกกับคุณวันนี้</p>'}<small class="mut">${TEACH ? 'ครูเห็นทุกคน เพื่อนเห็นเฉพาะที่เจ้าของเลือกแชร์' : 'แต่ละคนเลือกเองว่าจะให้ใครเห็น ข้อความถึงครูเป็นความลับเสมอ'}</small>${TEACH ? '' : `<a class="btn sky" href="${classLink}">แชร์ความรู้สึกของฉัน</a>`}`); }
     else if (a.k === 'star') { const s = CFG.star; panel(`${head('ดาวประจำสัปดาห์')}${s ? `<div class="row" style="gap:14px">${GM.head(s.pet, 80)}<div><b style="font:600 22px Prompt,sans-serif" translate="no">${s.no}. ${esc(s.name)}</b>${s.note ? `<p class="mut" translate="no">“${esc(s.note)}”</p>` : ''}</div></div>` : '<p class="mut">ครูยังไม่ได้เลือกดาวประจำสัปดาห์นี้</p>'}${s && !TEACH && 's' + s.id !== myId ? '<button class="go" data-kudo-star>💖 ส่งหัวใจแสดงความยินดี</button>' : ''}`).querySelector('[data-kudo-star]')?.addEventListener('click', () => sendKudo(s.no, 'smart')); }
     else if (a.k === 'plant') { if (TEACH) return panel(`${head('ต้นไม้ของห้อง')}<p>นักเรียนรดน้ำแล้ว ${plantInfo.n} ครั้ง · ขั้นที่ ${plantInfo.stage}/6</p>`); const r = await req('POST', `/api/s/${KEY}/water`); SFX.water(); toast(T('รดน้ำแล้ว! ต้นไม้ได้รับน้ำ') + ' ' + r.n + ' ' + T('ครั้ง')); }
@@ -450,7 +478,8 @@ $('#act').onclick = () => near && doAct(near);
 // ท่าทางและสีหน้า
 $('#emop').innerHTML = `<h4>ท่าทาง (กด 1–9 บนคีย์บอร์ดได้)</h4><div class="eg">${Object.entries(GM.EMO).map(([k, [e, n]]) => `<button data-e="${k}" role="menuitem" aria-label="${n}">${e}<small>${n}</small></button>`).join('')}</div><h4>สีหน้า</h4><div class="eg">${Object.entries(GM.FACE).map(([k, [e, n]]) => `<button data-e="${k}" role="menuitem" aria-label="${n}">${e}<small>${n}</small></button>`).join('')}</div>`;
 $('#emo').onclick = () => { const o = $('#emop').hidden; closePanels(); $('#emop').hidden = !o; $('#emo').setAttribute('aria-expanded', o); };
-let lastEm = 0; const sendEmote = e => { if (!e || performance.now() - lastEm < 700) return; lastEm = performance.now(); if (sitting && !/wave|hand|clap|thumbs|cheer|think|point|heart|^f_/.test(e)) { sitting = false; const me = people.get(myId); if (me) me.a = 'idle'; } emote(myId, e); post('/act', { o: 'emote', e }).catch(x => toast(T(x.message))); };
+const LESSON_EMO = ['hand', 'thumbs', 'clap', 'think', 'wow', 'heart', 'laugh', 'point', 'f_happy', 'f_laugh', 'f_love', 'f_wow', 'f_think', 'f_shy', 'f_wink'];
+let lastEm = 0; const sendEmote = e => { if (!e || performance.now() - lastEm < 700) return; if (LOCKED && !LESSON_EMO.includes(e)) return toast(T('ตอนนี้ครูกำลังสอน ใช้ท่ายกมือหรือปรบมือได้นะ')); lastEm = performance.now(); if (sitting && !/wave|hand|clap|thumbs|cheer|think|point|heart|^f_/.test(e)) { sitting = false; const me = people.get(myId); if (me) me.a = 'idle'; } emote(myId, e); post('/act', { o: 'emote', e }).catch(x => toast(T(x.message))); };
 $('#emop').onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; sendEmote(b.dataset.e); };
 
 // ---------- แต่งตัวละคร ----------
@@ -464,7 +493,7 @@ const editorHTML = () => { const L = draft, me = people.get(myId), lv = TEACH ? 
     <div><h4>ชุด</h4><div class="opts">${op('top', LOOKS.top)}</div></div><div><h4>สีเสื้อและหมวก</h4><div class="opts">${sw('tc', TOPC)}</div></div><div><h4>ท่อนล่าง</h4><div class="opts">${op('bot', LOOKS.bot)}</div></div>
     <div><h4>เครื่องประดับ</h4><p class="note">ส่งงานสะสม EXP เพื่อปลดล็อกของพิเศษ</p><div class="opts">${op('acc', LOOKS.acc)}</div></div></div>
     <div class="row sp"><button class="ghost" data-erand>🎲 สุ่ม</button><div class="row"><button data-ex>ยกเลิก</button><button class="go" data-esave>บันทึก</button></div></div>`; };
-const openEditor = () => { const me = people.get(myId); if (!me) return; closePanels(); saved = { ...me.p.look }; draft = { ...me.p.look }; editing = true; const ed = $('#edit'); ed.innerHTML = editorHTML(); ed.hidden = false; $('#dress').setAttribute('aria-expanded', true); sitting = false; me.a = 'idle'; emote(myId, 'f_happy'); };
+const openEditor = () => { const me = people.get(myId); if (!me) return; if (LOCKED) return toast(T('ตอนนี้ครูกำลังสอน แต่งตัวตอนพักนะ')); closePanels(); saved = { ...me.p.look }; draft = { ...me.p.look }; editing = true; const ed = $('#edit'); ed.innerHTML = editorHTML(); ed.hidden = false; $('#dress').setAttribute('aria-expanded', true); sitting = false; me.a = 'idle'; emote(myId, 'f_happy'); };
 const closeEditor = keep => { const me = people.get(myId); if (!keep && me && saved) restyle(me, saved); editing = false; $('#edit').hidden = true; $('#dress').setAttribute('aria-expanded', false); };
 $('#dress').onclick = () => editing ? closeEditor(false) : openEditor();
 $('#edit').addEventListener('click', async e => { const me = people.get(myId); if (!me) return; const b = e.target.closest('button'); if (!b) return;
@@ -503,6 +532,8 @@ const helpPanel = () => panel(`${head('วิธีเล่นในห้อ�
   <li><b>เดิน</b> ${touch ? 'ใช้จอยสติ๊กมุมซ้ายล่าง หรือแตะพื้นที่อยากไป' : 'กด W A S D หรือลูกศร กด Shift ค้างเพื่อวิ่ง หรือคลิกพื้นที่อยากไป'}</li>
   <li><b>มองรอบ ๆ</b> ${touch ? 'ลากนิ้วบนจอ บีบสองนิ้วเพื่อซูม' : 'ลากเมาส์บนจอ หมุนล้อเมาส์เพื่อซูม'}</li>
   <li><b>ใช้สิ่งของ</b> เดินเข้าใกล้กระดาน โต๊ะของเธอ ต้นไม้ เปียโน มุมสงบใจ แล้วกดปุ่มสีแดง${touch ? '' : ' หรือกด E'}</li>
+  <li><b>กระดานและจอ</b> ${TEACH ? 'กด 🖊️ กระดาน เพื่อเขียนและเชิญนักเรียนขึ้นเขียน กด 📺 จอ เพื่อเปิดวิดีโอ สไลด์ เอกสาร หรือใส่รูปบนกระดาน กด 🎓 เริ่มสอน ให้นักเรียนนั่งประจำที่' : 'แตะกระดานหรือปุ่ม 📋 เพื่อดูใกล้ ๆ ถ้าครูเชิญจะเขียนได้ เมื่อครูเปิดจอ ดูพร้อมกันและส่งอีโมจิได้'}</li>
+  <li><b>ตอนครูสอน</b> ${TEACH ? 'นักเรียนเดิน เล่นของ และแต่งตัวไม่ได้ ยกมือ ✋ ปรบมือ และส่งอีโมจิได้ ครูเห็นคนยกมือที่ปุ่มกระดาน' : 'ทุกคนนั่งประจำที่โต๊ะของตัวเอง อยากถามหรืออยากเขียนกด ✋ ยกมือ แล้วรอครูเรียกนะ'}</li>
   <li><b>แต่งตัว</b> กดปุ่ม 👕 หรือแตะตัวเอง เลือกทรงผม ชุด และเครื่องประดับ</li>
   <li><b>ท่าทางและสีหน้า</b> กดปุ่ม 😀 แตะตัวเพื่อนเพื่อทักทายหรือส่งหัวใจ</li><li><b>คุยกัน</b> ปุ่ม 💬 (เมื่อครูเปิดแชต) เห็นข้อความไม่เหมาะสม กด ⚑ เพื่อแจ้งครู</li></ul>
   <small class="mut">ครูเห็นทุกข้อความ แชตถูกเก็บไว้ 30 วัน พูดจาสุภาพและใจดีกับเพื่อนนะ</small><button class="go" data-x>เข้าใจแล้ว</button>`);
@@ -511,15 +542,35 @@ $('#hlp').onclick = helpPanel;
 // ---------- เชื่อมต่อแบบเรียลไทม์ ----------
 let es, lastSent = 0, sentIdle = true, lastPos = '', roomKey = '';
 const sendMove = force => { const me = people.get(myId); if (!me) return; const now = performance.now(), a = me.a, s = `${me.g.position.x.toFixed(2)},${me.g.position.z.toFixed(2)},${me.ry.toFixed(2)},${a}`; if (s === lastPos) return; if (!force && now - lastSent < 140) return; lastSent = now; lastPos = s; post('/move', { x: me.g.position.x, z: me.g.position.z, ry: me.ry, a }).catch(() => {}); };
+// ---------- โหมดสอน: นักเรียนนั่งประจำที่ ยกมือ ดูกระดาน ----------
+const seatOf = id => { if (seatMap.has(id)) return seatMap.get(id); const free = seats.filter(s => !s.pid || !people.has(s.pid)), studs = [...people.keys()].filter(k => k !== 't' && !seatMap.has(k)).sort(); const i = studs.indexOf(id); return i >= 0 ? free[i % Math.max(1, free.length)] : null; };
+let preCam = null;
+const setLesson = (on, why, quiet) => { const was = LESSON; LESSON = !!on; LOCKED = LESSON && !TEACH; BD.lesson(LESSON); document.body.classList.toggle('lesson', LESSON);
+  $('#emop').querySelectorAll('[data-e]').forEach(b => b.disabled = LOCKED && !LESSON_EMO.includes(b.dataset.e));
+  if (LOCKED && !was) { closePanels(); if (editing) closeEditor(false); walkTo = null; pendingAct = null; const me = people.get(myId), st = seatOf(myId);
+    if (me && st) { me.g.position.set(st.x - Math.sin(st.ry) * .08, 0, st.z - Math.cos(st.ry) * .08); me.ry = st.ry; me.g.rotation.y = st.ry; me.a = 'sit'; sitting = true; preCam = { camD }; camYaw = Math.atan2(me.g.position.x, me.g.position.z + D / 2); camD = Math.min(camD, 3.2); } }
+  if (!LOCKED && was && !TEACH) { if (preCam) camD = preCam.camD; preCam = null; if (!quiet) toast(T('ครูจบการสอนแล้ว ลุกเดินได้ตามสบาย')); sendMove(true); }
+  if (LESSON && !was && !quiet) banner(T(TEACH ? 'เริ่มสอนแล้ว นักเรียนทุกคนนั่งประจำที่' : 'ครูเริ่มสอนแล้ว นั่งประจำที่ ตั้งใจเรียนนะ'));
+  if (TEACH) { $('#tLesson').setAttribute('aria-pressed', LESSON); $('#tLesson').textContent = LESSON ? '⏹ ' + T('จบการสอน') : '🎓 ' + T('เริ่มสอน'); if (LESSON && !was && !quiet && why === 'board') toast(T('เริ่มโหมดสอนให้อัตโนมัติ นักเรียนนั่งประจำที่แล้ว')); }
+  lbar(); };
+const setHands = (ids, quiet) => { const prev = BD.state.hands || []; BD.hands(ids);
+  for (const [id, av] of people) { const up = ids.includes(id); if (up === !!av.handUp) continue; av.handUp = up; if (av.hsp) { av.g.remove(av.hsp); av.hsp = null; } if (up) { av.hsp = sprite(emojiTex('✋'), .5); av.hsp.position.y = 3.3; av.g.add(av.hsp); } }
+  if (TEACH) { const n = ids.length, b = $('#tHands'); b.hidden = !n; b.textContent = '✋' + n; if (!quiet) { const nu = ids.filter(i => !prev.includes(i)); if (nu.length) { SFX.pop(); toast('✋ ' + nu.map(pname).join(', ') + ' ' + T('ยกมือ')); } } }
+  lbar(); };
+const lbar = () => { const b = $('#lbar'); if (!b) return; b.hidden = TEACH || !LESSON; if (b.hidden) return; const up = (BD.state.hands || []).includes(myId), pen = BD.can(), m = BD.state.media;
+  $('#lbHand').setAttribute('aria-pressed', up); $('#lbHand').textContent = up ? '✋ ' + T('ลดมือ') : '✋ ' + T('ยกมือ'); $('#lbHand').hidden = pen; $('#lbScreen').hidden = !(m && m.kind !== 'img'); $('#lbTxt').textContent = T(pen ? 'ครูเชิญเธอเขียนกระดาน' : 'ครูกำลังสอน · นั่งประจำที่'); };
+$('#lbHand').onclick = () => post('/hand', { up: !(BD.state.hands || []).includes(myId) }).catch(x => toast(T(x.message)));
+$('#lbBoard').onclick = () => BD.open(); $('#lbScreen').onclick = () => BD.theater(true); $('#bdb').onclick = () => BD.open();
+if (TEACH) { $('#tLesson').onclick = () => post('/lesson', { on: !LESSON }).catch(x => toast(T(x.message))); $('#tBoard').onclick = () => BD.open(); $('#tScreen').onclick = () => BD.state.media && BD.state.media.kind !== 'img' ? BD.theater(true) : BD.mediaDlg(); }
 const banner = (text, by) => { const b = $('#banner'); b.innerHTML = `${esc(text)}${by ? `<small>${esc(tname(by))}</small>` : ''}`; b.hidden = false; clearTimeout(b._t); b._t = setTimeout(() => b.hidden = true, 9000); SFX.bell(); };
 let goldUntil = 0, goldX = 2; const goldBar = () => { const g = $('#gold'); if (goldUntil > Date.now()) { g.hidden = false; g.textContent = `⏰ ${T('ช่วงเวลาทอง')} EXP ×${goldX} · ${T('เหลือ')} ${Math.ceil((goldUntil - Date.now()) / 6e4)} ${T('นาที')}`; } else g.hidden = true; };
-const applyCfg = c => { const prevAmb = CFG.amb; CFG = c; $('#rname').textContent = c.subject || c.name; $('#rsub').textContent = [c.subject ? c.name : '', c.teacher ? tname(c.teacher) : ''].filter(Boolean).join(' · '); document.title = `${c.subject || c.name} · ${T('ห้องเรียน 3D')}`;
+const applyCfg = c => { const prevAmb = CFG.amb; CFG = c; BD.cfg(c.board); $('#rname').textContent = c.subject || c.name; $('#rsub').textContent = [c.subject ? c.name : '', c.teacher ? tname(c.teacher) : ''].filter(Boolean).join(' · '); document.title = `${c.subject || c.name} · ${T('ห้องเรียน 3D')}`;
   if (c.plant) plantInfo = c.plant; if (c.gold) { goldUntil = c.gold.until; goldX = c.gold.x; } else goldUntil = 0; goldBar();
   const key = [c.layout, c.theme, (c.decor || []).join(','), c.roster.map(r => r[0] + r[2]).join(','), (c.gallery || []).join(',')].join('|'); if (key !== roomKey) { roomKey = key; buildRoom(); for (const av of people.values()) { av.g.position.copy(collide(av.g.position.clone())); av.tgt.copy(av.g.position); } } else { growPlant(plantInfo.stage); drawBoard(); drawStar(); }
   if (TEACH) { $('#tLay').value = c.layout; $('#tTheme').value = c.theme; } if (prevAmb !== c.amb && started) ambStart(c.amb); chatState(); };
-const spawn = () => { const me = people.get(myId); if (!me) return; if (TEACH) { me.g.position.set(0, 0, -D / 2 + 3); me.ry = 0; camYaw = Math.PI; } else { me.g.position.set(W / 2 - 2.8 + (Math.random() - .5), 0, -D / 2 + 2.9 + Math.random() * .8); me.ry = -Math.PI / 2; camYaw = Math.PI / 2 + .3; } collide(me.g.position); me.g.rotation.y = me.ry; sendMove(true); };
+const spawn = () => { const me = people.get(myId); if (!me) return; if (TEACH) { me.g.position.set(0, 0, -D / 2 + 2.6); me.ry = 0; camYaw = 0; } else { me.g.position.set(W / 2 - 2.8 + (Math.random() - .5), 0, -D / 2 + 2.9 + Math.random() * .8); me.ry = -Math.PI / 2; camYaw = Math.PI / 2 + .3; } collide(me.g.position); me.g.rotation.y = me.ry; sendMove(true); };
 const handle = ev => { switch (ev.t) {
-  case 'hello': { myId = ev.me; ME = ev.mine; muted = ev.muted || 0; MOODS = ev.moods || []; for (const id of [...people.keys()]) delP(id); applyCfg(ev.cfg); ev.ppl.forEach(addP); drawMoodBoard(); chatEl.innerHTML = ''; ev.chat.forEach(m => addMsg(m, true)); online(); $('#net').hidden = true;
+  case 'hello': { myId = ev.me; ME = ev.mine; muted = ev.muted || 0; MOODS = ev.moods || []; for (const id of [...people.keys()]) delP(id); applyCfg(ev.cfg); ev.ppl.forEach(addP); drawMoodBoard(); if (ev.board) { BD.hello(ev.board, ev.me, ev.board.now); setHands(ev.board.hands || [], true); setLesson(ev.board.lesson, 'hello', true); drawScreen(); } chatEl.innerHTML = ''; ev.chat.forEach(m => addMsg(m, true)); online(); $('#net').hidden = true;
     if (!started) { spawn(); start(); } break; }
   case 'join': addP(ev.p); online(); if (ev.p.id !== myId) SFX.pop(); break;
   case 'leave': delP(ev.id); online(); break;
@@ -532,6 +583,15 @@ const handle = ev => { switch (ev.t) {
   case 'closed': es.close(); fail('ครูปิดห้องเรียน 3D ไว้ตอนนี้'); break;
   case 'muted': muted = ev.until; chatState(); if (ev.until) toast(T('ครูพักการแชตของเธอไว้ชั่วคราว')); break;
   case 'say': banner(ev.text, ev.by); break;
+  case 'ink': BD.ink(ev.s); break;
+  case 'unink': BD.unink(ev.ids); break;
+  case 'media': { const had = BD.state.media; BD.media(ev.m); drawScreen(); lbar(); if (ev.m && ev.m.kind === 'img' && !TEACH) toast(T('ครูใส่รูปบนกระดานแล้ว')); else if (!ev.m && had && !TEACH) toast(T('ครูปิดจอแล้ว')); break; }
+  case 'mplay': BD.mplay(ev.play); break;
+  case 'mpage': BD.mpage(ev.page); break;
+  case 'lesson': setLesson(ev.on, ev.why); break;
+  case 'pens': { const was = BD.state.pens.includes(myId); BD.pens(ev.ids); if (!TEACH && ev.by === myId) { banner(T('ครูเชิญเธอเขียนกระดาน')); BD.open(); } else if (!TEACH && was && !ev.ids.includes(myId)) toast(T('ครูปิดปากกาของเธอแล้ว ขอบคุณที่ช่วยเขียนนะ')); lbar(); break; }
+  case 'hands': setHands(ev.ids); break;
+  case 'react': if (ev.id !== myId) { BD.react(ev.e); const av = people.get(ev.id); if (av) burst(av.g.position, ev.e, 3); } break;
   case 'gather': { const me = people.get(myId); if (me && !TEACH) { const i = [...people.keys()].indexOf(myId), a = i * 2.39996, r = 1.2 + .35 * Math.sqrt(i); walkTo = collide(new THREE.Vector3(ev.x + Math.cos(a) * r, 0, ev.z + 1.4 + Math.sin(a) * r * .6)); sitting = false; banner(T('ครูเรียกทุกคนมารวมกัน')); } break; }
   case 'mood': { const m = MOODS.find(x => x.id === ev.id); if (ev.mood) { if (m) m.mood = ev.mood; else { const p = people.get(ev.id)?.p; MOODS.push({ id: ev.id, no: p?.no, name: p?.name || '', mood: ev.mood }); } } else if (m) m.mood = null; const av = people.get(ev.id); if (av) setMood(av, ev.mood); drawMoodBoard(); break; }
   case 'praise': { const av = people.get(ev.id); if (av) { burst(av.g.position, GM.PRAISE[ev.kind]?.[0] || '⭐', 12); emote(ev.id, 'f_love'); } if (ev.id === myId) { banner(T('ครูชมว่า') + ' “' + T(GM.PRAISE[ev.kind]?.[1] || '') + '” ' + (GM.PRAISE[ev.kind]?.[0] || '')); SFX.star(); } break; }
@@ -550,7 +610,7 @@ let started = false, last = performance.now(), clockT0 = 0;
 const v = new THREE.Vector3(), camPos = new THREE.Vector3(), look = new THREE.Vector3(), wp = new THREE.Vector3();
 const angLerp = (a, b, t) => { const d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; };
 const frame = () => { requestAnimationFrame(frame); const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now; const me = people.get(myId);
-  if (me) { let ix = 0, iz = 0; if (!typing() && !editing) { if (keys.has('w') || keys.has('arrowup')) iz += 1; if (keys.has('s') || keys.has('arrowdown')) iz -= 1; if (keys.has('a') || keys.has('arrowleft')) ix -= 1; if (keys.has('d') || keys.has('arrowright')) ix += 1; ix += joy.x; iz += joy.y; }
+  if (me) { let ix = 0, iz = 0; if (LOCKED) { walkTo = null; const st = seatOf(myId); if (st) { me.g.position.set(st.x - Math.sin(st.ry) * .08, 0, st.z - Math.cos(st.ry) * .08); me.ry = st.ry; } sitting = true; } if (!typing() && !editing && !LOCKED) { if (keys.has('w') || keys.has('arrowup')) iz += 1; if (keys.has('s') || keys.has('arrowdown')) iz -= 1; if (keys.has('a') || keys.has('arrowleft')) ix -= 1; if (keys.has('d') || keys.has('arrowright')) ix += 1; ix += joy.x; iz += joy.y; }
     const run = keys.has('shift') || Math.hypot(joy.x, joy.y) > .95; let dir = null;
     if (Math.hypot(ix, iz) > .12) { const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw); dir = v.set(rx * ix + fx * iz, 0, rz * ix + fz * iz); walkTo = null; pendingAct = null; }
     else if (walkTo && !editing) { dir = v.set(walkTo.x - me.g.position.x, 0, walkTo.z - me.g.position.z); if (dir.length() < .12 || (pendingAct && dist2(pendingAct) < (pendingAct.r * .8) ** 2)) { const pa = pendingAct; walkTo = null; dir = null; if (pa) doAct(pa); } }
@@ -559,12 +619,16 @@ const frame = () => { requestAnimationFrame(frame); const now = performance.now(
     else { me.a = sitting ? 'sit' : 'idle'; if (!sentIdle) { sentIdle = true; sendMove(true); } }
     me.g.rotation.y = angLerp(me.g.rotation.y, me.ry, 1 - Math.exp(-dt * 14)); animate(me, dt, !!dir, run);
     if (editing) { const fy = me.g.rotation.y, wide = innerWidth > 700, dd = wide ? 2.6 : 3.9, sd = wide ? .9 : 0; camPos.set(me.g.position.x + Math.sin(fy) * dd + Math.cos(fy) * sd, wide ? 1.55 : 1.5, me.g.position.z + Math.cos(fy) * dd - Math.sin(fy) * sd); look.set(me.g.position.x + Math.cos(fy) * (wide ? .5 : 0), wide ? 1.05 : -.55, me.g.position.z - Math.sin(fy) * (wide ? .5 : 0)); }
+    else if (LOCKED) { camPos.set(me.g.position.x + Math.sin(camYaw) * camD, 2.45, me.g.position.z + Math.cos(camYaw) * camD); look.set(me.g.position.x - Math.sin(camYaw) * 7, BOARD.y * .82, me.g.position.z - Math.cos(camYaw) * 7); }
     else { camPos.set(me.g.position.x + Math.sin(camYaw) * camD, Math.min(3.75, camH * camD / 6.4 + .4), me.g.position.z + Math.cos(camYaw) * camD); look.set(me.g.position.x - Math.sin(camYaw) * 1.2, 1.1, me.g.position.z - Math.cos(camYaw) * 1.2); }
     cam.position.lerp(camPos, 1 - Math.exp(-dt * (editing ? 5 : 7))); cam.lookAt(look);
-    const n = editing ? null : nearest(); if (n !== near) { near = n; const b = $('#act'); b.hidden = !n; if (n) b.innerHTML = `${touch ? '' : '<kbd>E</kbd>'}${esc(T(n.label))}`; }
+    const n = editing || LOCKED ? null : nearest(); if (n !== near) { near = n; const b = $('#act'); b.hidden = !n; if (n) b.innerHTML = `${touch ? '' : '<kbd>E</kbd>'}${esc(T(n.label))}`; }
     for (const o of fade) { o.getWorldPosition(wp); const mp = me.g.position, cx = cam.position.x - mp.x, cz = cam.position.z - mp.z, L = Math.hypot(cx, cz) || 1, t = ((wp.x - mp.x) * cx + (wp.z - mp.z) * cz) / L, dd = Math.abs((wp.x - mp.x) * cz - (wp.z - mp.z) * cx) / L, hide = (t > .6 && t < L + .5 && dd < 1.6) || Math.hypot(wp.x - cam.position.x, wp.z - cam.position.z) < 3.2;
       if (hide !== !!o.userData.faded) { o.userData.faded = hide; o.traverse(m => { if (m.material && !m.isSprite) { m.material.transparent = hide; m.material.opacity = hide ? .22 : 1; m.material.depthWrite = !hide; } }); } } }
-  for (const [id, av] of people) { if (id === myId) continue; const d = av.g.position.distanceTo(av.tgt); av.g.position.lerp(av.tgt, 1 - Math.exp(-dt * 9)); av.g.rotation.y = angLerp(av.g.rotation.y, av.ry, 1 - Math.exp(-dt * 10)); animate(av, dt, (d > .03 && av.a !== 'sit' && av.a !== 'idle') || d > .25, av.a === 'run'); }
+  for (const [id, av] of people) { const dc = cam.position.distanceTo(av.g.position), show = dc > 2.6 && !(LOCKED && !av.p.teacher && dc < 7); if (av.tag.visible !== show) av.tag.visible = show; }
+  for (const [id, av] of people) { if (av.handUp && av.emK !== 'hand') { av.emK = 'hand'; av.emT = .3; av.emDur = 1e9; } else if (!av.handUp && av.emK === 'hand' && av.emDur > 100) av.emK = null; }
+  { const on = BD.state.media && BD.state.media.kind !== 'img' ? 1 : 0, k0 = SCREEN.k; SCREEN.k += (on - SCREEN.k) * (1 - Math.exp(-dt * 3)); if (Math.abs(on - SCREEN.k) < .002) SCREEN.k = on; if (SCREEN.m && SCREEN.k !== k0) { SCREEN.m.scale.y = Math.max(.001, SCREEN.k); SCREEN.m.visible = SCREEN.k > .01; const f = 1 - .42 * SCREEN.k; hemi.intensity = (lightsOn ? TH.hemi : .45) * f; sun.intensity = (lightsOn ? TH.sun : .7) * f; lampM.emissiveIntensity = (lightsOn ? 1.2 : .05) * (1 - .75 * SCREEN.k); } }
+  for (const [id, av] of people) { if (id === myId) continue; if (LESSON && !av.p.teacher) { const st = seatOf(id); if (st) { av.tgt.set(st.x - Math.sin(st.ry) * .08, 0, st.z - Math.cos(st.ry) * .08); av.ry = st.ry; av.a = 'sit'; } } const d = av.g.position.distanceTo(av.tgt); av.g.position.lerp(av.tgt, 1 - Math.exp(-dt * 9)); av.g.rotation.y = angLerp(av.g.rotation.y, av.ry, 1 - Math.exp(-dt * 10)); animate(av, dt, (d > .03 && av.a !== 'sit' && av.a !== 'idle') || d > .25, av.a === 'run'); }
   if (bv.lengthSq() > .0004) { ball.position.addScaledVector(bv, dt); bv.multiplyScalar(Math.exp(-dt * 1.3)); const r = .22;
     if (Math.abs(ball.position.x) > W / 2 - r) { ball.position.x = Math.sign(ball.position.x) * (W / 2 - r); bv.x *= -.7; } if (Math.abs(ball.position.z) > D / 2 - r) { ball.position.z = Math.sign(ball.position.z) * (D / 2 - r); bv.z *= -.7; }
     for (const c of colliders) if (ball.position.x > c.x1 - r && ball.position.x < c.x2 + r && ball.position.z > c.z1 - r && ball.position.z < c.z2 + r) { const o = [ball.position.x - (c.x1 - r), c.x2 + r - ball.position.x, ball.position.z - (c.z1 - r), c.z2 + r - ball.position.z], i = o.indexOf(Math.min(...o)); if (i < 2) { bv.x *= -.7; ball.position.x = i ? c.x2 + r : c.x1 - r; } else { bv.z *= -.7; ball.position.z = i === 3 ? c.z2 + r : c.z1 - r; } }
@@ -581,4 +645,4 @@ const start = () => { started = true; $('#load').classList.add('out'); setTimeou
   const go = () => { ambStart(CFG.amb || 'none'); removeEventListener('pointerdown', go); removeEventListener('keydown', go); }; addEventListener('pointerdown', go); addEventListener('keydown', go); };
 addEventListener('langchange', () => { drawBoard(); drawStar(); drawMoodBoard(); chatState(); });
 Promise.race([Promise.all([document.fonts?.load(`600 40px Prompt`), new Promise(r => headImg.complete ? r() : (headImg.onload = headImg.onerror = r))]), new Promise(r => setTimeout(r, 2500))]).finally(() => { buildRoom(); connect(); frame(); });
-window.__w3 = { scene, people, get me() { return people.get(myId); }, get myId() { return myId; }, get acts() { return acts; }, get near() { return near; }, get cfg() { return CFG; }, get W() { return W; }, get D() { return D; }, cam, R, setYaw: y => camYaw = y, setCam: (h, d) => { camH = h; camD = d; }, openEditor, doAct: k => doAct(acts.find(a => a.k === k)), personCard, emote: e => sendEmote(e) };
+window.__w3 = { BD, get lesson() { return LESSON; }, get locked() { return LOCKED; }, seatOf: id => seatOf(id), get screenK() { return SCREEN.k; }, get board() { return BOARD; }, scene, people, get me() { return people.get(myId); }, get myId() { return myId; }, get acts() { return acts; }, get near() { return near; }, get cfg() { return CFG; }, get W() { return W; }, get D() { return D; }, cam, R, setYaw: y => camYaw = y, setCam: (h, d) => { camH = h; camD = d; }, openEditor, doAct: k => doAct(acts.find(a => a.k === k)), personCard, emote: e => sendEmote(e) };
