@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto';
 import { createApp } from './server.js';
+import zlib from 'node:zlib';
 // LINE จำลอง: บันทึกทุกคำขอที่ระบบส่งออก
 const calls = []; let pushStatus = 200, replyFail = false;
 const fake = http.createServer(async (q, s) => { const a = []; for await (const c of q) a.push(c); const b = Buffer.concat(a).toString(); if (q.url.endsWith('/content')) { s.writeHead(200, { 'content-type': 'image/jpeg' }); return s.end('JPEGDATA'); } if (q.url.endsWith('/count')) return s.end('{"count":40}'); calls.push({ url: q.url, body: b && JSON.parse(b), auth: q.headers.authorization, rk: q.headers['x-line-retry-key'] }); s.writeHead(/push|multicast/.test(q.url) ? pushStatus : replyFail && /reply/.test(q.url) && b.includes('"flex"') ? 400 : 200); s.end('{}'); });
@@ -17,7 +18,7 @@ const gfake = http.createServer(async (q, s) => { const a = []; for await (const
   const m = u.pathname.match(/^\/drive\/v3\/files\/(\w+)$/); if (m && u.searchParams.get('alt') === 'media') { if (!G.files.has(m[1])) return J({}, 404); s.writeHead(200, { 'content-type': 'application/octet-stream' }); return s.end(G.files.get(m[1])); }
   J({}, 404); });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks')); const L = await ls(fake), GURL = await ls(gfake);
-const app = createApp({ PREVIEW_ALLOW_PRIVATE: '1', DATA_DIR: dir, LINE_API: L, LINE_DATA_API: L, LINE_CHANNEL_SECRET: 'sec', LINE_CHANNEL_ACCESS_TOKEN: 'tok', SIGNUP_CODE: 'INV', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'csec', GOOGLE_AUTH_URL: GURL + '/auth', GOOGLE_TOKEN_URL: GURL + '/token', GOOGLE_API: GURL, GOOGLE_REVOKE_URL: GURL + '/revoke', OWNER_EMAIL: 'own@x.co', OWNER_PASSWORD: 'ownerpass1' });
+const app = createApp({ PREVIEW_ALLOW_PRIVATE: '1', DATA_DIR: dir, LINE_API: L, LINE_DATA_API: L, LINE_CHANNEL_SECRET: 'sec', LINE_CHANNEL_ACCESS_TOKEN: 'tok', SIGNUP_CODE: 'INV', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'csec', GOOGLE_AUTH_URL: GURL + '/auth', GOOGLE_TOKEN_URL: GURL + '/token', GOOGLE_API: GURL, GOOGLE_REVOKE_URL: GURL + '/revoke', OWNER_EMAIL: 'own@x.co', OWNER_PASSWORD: 'ownerpass1', PUSH_ALLOW_ANY: '1' });
 await app.owner(); const B = await ls(app.server); let n = 0;
 const client = () => { let ck = ''; const f = async (m, u, b, h = {}) => { const r = await fetch(B + u, { method: m, headers: { cookie: ck, ...(b && { 'content-type': 'application/json' }), ...h }, body: b && (typeof b === 'string' ? b : JSON.stringify(b)) }); const c = r.headers.getSetCookie()[0]; if (c) ck = c.split(';')[0]; const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; } return { s: r.status, j, h: r.headers }; }; f.ck = () => ck; return f; };
 const hook = async (ev, sig) => { const b = JSON.stringify({ events: [ev] }); const r = await fetch(B + '/webhook', { method: 'POST', body: b, headers: { 'x-line-signature': sig ?? crypto.createHmac('sha256', 'sec').update(b).digest('base64') } }); await app.idle(); return r.status; };
@@ -157,6 +158,97 @@ test('ส่งงานแบบ Classroom: ร่าง ส่ง ยกเล
   assert.equal((await c('POST', `/api/s/${k}/${past}/unsubmit`)).s, 400, 'เลยกำหนดและปิดรับแล้ว ยกเลิกการส่งไม่ได้');
   assert.ok(!E2.ev.some(e => e.t === 'sub'), 'ครูคนอื่นไม่ได้รับเหตุการณ์ของห้องนี้'); E.close(); E2.close();
   await t1('DELETE', '/api/assignments/' + aid); await t1('DELETE', '/api/assignments/' + past); await t1('DELETE', '/api/students/' + s.id);
+});
+// บริการ push จำลอง: ถอดรหัสข้อความตามมาตรฐาน RFC 8291 และตรวจลายเซ็น VAPID เพื่อยืนยันว่าเครื่องจริงจะอ่านได้
+const PUSHED = [];
+const mkSub = async (path_) => { const e = crypto.createECDH('prime256v1'); e.generateKeys(); const auth = crypto.randomBytes(16); return { e, auth, sub: { endpoint: PUSH + path_, keys: { p256dh: e.getPublicKey().toString('base64url'), auth: auth.toString('base64url') } } }; };
+const SUBS = new Map(); let PUSH;
+{ const srv = http.createServer((req, res) => { const ch = []; req.on('data', c => ch.push(c)); req.on('end', () => { const buf = Buffer.concat(ch), who = SUBS.get(req.url); if (req.url === '/gone') { res.writeHead(410); return res.end(); }
+    try { const salt = buf.subarray(0, 16), idlen = buf[20], asPub = buf.subarray(21, 21 + idlen), ct = buf.subarray(21 + idlen), uaPub = who.e.getPublicKey(), hk = (sa, ikm, info, l) => Buffer.from(crypto.hkdfSync('sha256', ikm, sa, info, l));
+      const ikm = hk(who.auth, who.e.computeSecret(asPub), Buffer.concat([Buffer.from('WebPush: info\0'), uaPub, asPub]), 32), d = crypto.createDecipheriv('aes-128-gcm', hk(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16), hk(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12));
+      d.setAuthTag(ct.subarray(-16)); const pt = Buffer.concat([d.update(ct.subarray(0, -16)), d.final()]); assert.equal(pt.at(-1), 2);
+      const [, t, k] = req.headers.authorization.match(/^vapid t=([^,]+), k=(.+)$/), [h, pl, sig] = t.split('.'), pub = Buffer.from(k, 'base64url');
+      const ok = crypto.verify('sha256', Buffer.from(h + '.' + pl), { key: crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: pub.subarray(1, 33).toString('base64url'), y: pub.subarray(33).toString('base64url') }, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url'));
+      PUSHED.push({ to: req.url, msg: JSON.parse(pt.subarray(0, -1).toString('utf8')), vapid: ok, aud: JSON.parse(Buffer.from(pl, 'base64url')).aud, enc: req.headers['content-encoding'], ttl: req.headers.ttl }); res.writeHead(201); res.end();
+    } catch (e) { PUSHED.push({ to: req.url, err: e.message }); res.writeHead(400); res.end(); } }); }); PUSH = await ls(srv); srv.unref(); }
+const waitPush = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const x = PUSHED.find(f); if (x) return x; await new Promise(r => setTimeout(r, 25)); } return null; };
+test('แจ้งเตือนบนเครื่อง (Web Push) เข้ารหัสถูกต้อง และนักเรียนเห็นโพสต์/งาน/ผลตรวจแบบเรียลไทม์', async () => {
+  await load(); await t1('POST', `/api/rooms/${room}/students`, { rows: [{ no: 41, code: '4141', name: 'ด.ช. แจ้งเตือน ไว' }] }); await load(); const s = data.students.find(x => x.code === '4141'), c = client();
+  const key = (await c('GET', '/api/push/key')).j.key; assert.equal(Buffer.from(key, 'base64url').length, 65);
+  const S1 = await mkSub('/s1'); SUBS.set('/s1', S1); const T1 = await mkSub('/t1'); SUBS.set('/t1', T1);
+  assert.equal((await c('POST', `/api/s/${s.key}/push`, { sub: { endpoint: 'ftp://x', keys: S1.sub.keys } })).s, 400); assert.equal((await c('POST', `/api/s/${s.key}/push`, { sub: { endpoint: S1.sub.endpoint, keys: { p256dh: 'x', auth: 'y' } } })).s, 400);
+  assert.equal((await c('POST', `/api/s/${s.key}/push`, { sub: S1.sub })).s, 200); assert.equal((await c('POST', `/api/s/${s.key}/push`, { sub: S1.sub })).s, 200, 'สมัครซ้ำไม่เพิ่มแถว'); assert.equal(app.db.prepare('SELECT count(*) n FROM pushsubs WHERE who=?').get('s' + s.id).n, 1);
+  assert.equal((await t1('POST', '/api/me/push', { sub: T1.sub })).s, 200); assert.equal((await t1('POST', '/api/me/push/test')).j.sent, 1); const tp = await waitPush(x => x.to === '/t1'); assert.ok(tp.vapid, 'ลายเซ็น VAPID ถูกต้อง'); assert.equal(tp.enc, 'aes128gcm'); assert.equal(tp.msg.title, '🔔 น้องคำแสด'); assert.equal(tp.aud, PUSH);
+  const E = await sseOpen(`/api/s/${s.key}/events`); await E.wait(e => e.t === 'hello');
+  const pid = (await t1('POST', '/api/posts', { rooms: [room], body: 'พรุ่งนี้สอบย่อยบทที่ 2 นะ' })).j.id; assert.equal((await E.wait(e => e.t === 'post')).id, pid);
+  const pp = await waitPush(x => x.to === '/s1' && x.msg.title.startsWith('📢')); assert.match(pp.msg.body, /สอบย่อย/); assert.equal(pp.msg.url, '/s');
+  const aid = (await t1('POST', '/api/assignments', { rooms: [room], title: 'งานแจ้งเตือน', due: due(1), max: 4, announce: false })).j.id; assert.equal((await E.wait(e => e.t === 'asg' && e.id === aid)).title, 'งานแจ้งเตือน'); assert.ok(await waitPush(x => x.to === '/s1' && x.msg.title.includes('งานแจ้งเตือน')));
+  app.db.prepare('UPDATE assignments SET created=?,due=? WHERE id=?').run('2020-01-01T00:00:00', app.now(12 * 36e5), aid); PUSHED.length = 0; await app.jobs();
+  const rm_ = await waitPush(x => x.to === '/s1' && x.msg.title.startsWith('⏰')); assert.ok(rm_, 'เตือนก่อนครบกำหนด 1 วัน'); PUSHED.length = 0;
+  await c('POST', `/api/s/${s.key}/${aid}/text`, { text: 'เสร็จแล้ว' }); await c('POST', `/api/s/${s.key}/${aid}/turnin`); const tpush = await waitPush(x => x.to === '/t1' && x.msg.title.startsWith('📥')); assert.match(tpush.msg.body, /แจ้งเตือน ไว ส่ง “งานแจ้งเตือน”/); assert.equal(tpush.msg.url, `/app#/r/${room}/a/${aid}`);
+  await t1('POST', `/api/assignments/${aid}/grade`, { student: s.id, status: 'redo', feedback: 'เพิ่มตัวอย่าง' }); assert.equal((await E.wait(e => e.t === 'sub' && e.kind === 'redo')).a, aid); assert.match((await waitPush(x => x.to === '/s1' && x.msg.title.startsWith('✏️'))).msg.body, /เพิ่มตัวอย่าง/);
+  await t1('POST', `/api/assignments/${aid}/comments`, { student: s.id, body: 'ดูตัวอย่างในหน้า 12 นะ' }); await E.wait(e => e.t === 'cm' && e.a === aid); assert.ok(await waitPush(x => x.to === '/s1' && x.msg.title.startsWith('💬')));
+  const TE = await sseOpen('/api/events', t1.ck()); await TE.wait(e => e.t === 'hello');
+  assert.equal((await c('GET', `/api/s/${s.key}`)).j.list.find(x => x.id === aid).cm.u, 1, 'นักเรียนมีความเห็นที่ยังไม่อ่าน 1');
+  const cl = (await c('GET', `/api/s/${s.key}/${aid}/comments`)).j.list; assert.equal(cl.length, 1); assert.equal(cl[0].by, 't'); assert.equal((await c('GET', `/api/s/${s.key}`)).j.list.find(x => x.id === aid).cm.u, 0, 'อ่านแล้ว');
+  assert.equal((await c('POST', `/api/s/${s.key}/${aid}/comments`, { body: '' })).s, 400); await c('POST', `/api/s/${s.key}/${aid}/comments`, { body: 'ได้ครับ จะแก้ตามนี้' });
+  assert.equal((await TE.wait(e => e.t === 'cm' && e.s === s.id)).body, 'ได้ครับ จะแก้ตามนี้'); assert.ok(await waitPush(x => x.to === '/t1' && x.msg.title.startsWith('💬')));
+  await load(); assert.deepEqual(data.cms.find(([a, st]) => a === aid && st === s.id), [aid, s.id, 2, 1]); assert.equal((await t1('GET', `/api/assignments/${aid}/comments?s=${s.id}`)).j.list.length, 2); await load(); assert.equal(data.cms.find(([a, st]) => a === aid && st === s.id)[3], 0);
+  assert.equal((await t2('GET', `/api/assignments/${aid}/comments?s=${s.id}`)).s, 404, 'ครูคนอื่นอ่านไม่ได้');
+  const h = (await t1('GET', `/api/assignments/${aid}/history?s=${s.id}`)).j.list.map(x => x.kind); assert.deepEqual(h, ['turnin', 'redo']);
+  await c('POST', `/api/s/${s.key}/${aid}/turnin`); await c('POST', `/api/s/${s.key}/${aid}/unsubmit`); await c('POST', `/api/s/${s.key}/${aid}/turnin`);
+  const sh = (await t1('GET', `/api/students/${s.id}/history`)).j; const row = sh.rows.find(x => x.id === aid); assert.equal(row.turnins, 3); assert.equal(row.unsubmits, 1); assert.equal(row.late, false); assert.ok(sh.stats.assigned >= 1);
+  await load(); assert.deepEqual(data.hist.find(([a, st]) => a === aid && st === s.id).slice(2), [3, 1, 0]);
+  SUBS.set('/gone', S1); await c('POST', `/api/s/${s.key}/push`, { sub: { ...S1.sub, endpoint: PUSH + '/gone' } }); await t1('POST', '/api/posts', { rooms: [room], body: 'ทดสอบลบที่หมดอายุ' }); await new Promise(r => setTimeout(r, 300));
+  assert.equal(app.db.prepare('SELECT count(*) n FROM pushsubs WHERE endpoint=?').get(PUSH + '/gone').n, 0, 'เครื่องที่ยกเลิกแล้ว (410) ถูกลบออก');
+  assert.equal((await c('DELETE', `/api/s/${s.key}/push`, { endpoint: S1.sub.endpoint })).s, 200); assert.equal(app.db.prepare('SELECT count(*) n FROM pushsubs WHERE who=?').get('s' + s.id).n, 0);
+  assert.ok(!PUSHED.some(x => x.err), 'ทุกข้อความถอดรหัสได้'); E.close(); TE.close(); await t1('DELETE', '/api/assignments/' + aid); await t1('DELETE', '/api/students/' + s.id);
+});
+test('เกณฑ์ให้คะแนน (rubric) ใช้ซ้ำได้ และตรวจต่อเนื่องด้วยคะแนนจากเกณฑ์', async () => {
+  await load(); const s = data.students[0], c = client();
+  const bad1 = await t1('POST', '/api/rubrics', { name: 'ว่าง', crit: [] }); assert.equal(bad1.s, 400);
+  const rb = (await t1('POST', '/api/rubrics', { name: 'รายงาน 10 คะแนน', crit: [{ n: 'เนื้อหา', d: 'ถูกต้อง ครบถ้วน', lv: [{ l: 'ดีมาก', p: 6 }, { l: 'ดี', p: 4 }, { l: 'ปรับปรุง', p: 2 }] }, { n: 'การนำเสนอ', lv: [{ l: 'ดีมาก', p: 4 }, { l: 'พอใช้', p: 2 }] }] })).j; assert.equal(rb.total, 10);
+  assert.equal((await t2('GET', '/api/rubrics')).j.length, 0, 'เกณฑ์เป็นของครูแต่ละคน'); assert.equal((await t2('PUT', `/api/assignments/${a1}/rubric`, { rubric: rb.id })).s, 404);
+  const aid = (await t1('POST', '/api/assignments', { rooms: [room], title: 'รายงานใช้เกณฑ์', due: due(3), max: 5, announce: false })).j.id;
+  assert.equal((await t1('PUT', `/api/assignments/${aid}/rubric`, { rubric: rb.id })).j.max, 10); await load(); const A = data.assignments.find(x => x.id === aid); assert.equal(A.max, 10); assert.equal(A.rubric.crit.length, 2);
+  await t1('PATCH', `/api/rubrics/${rb.id}`, { name: 'รายงาน (แก้)', crit: [{ n: 'อย่างเดียว', lv: [{ l: 'ผ่าน', p: 1 }] }] }); await load(); assert.equal(data.assignments.find(x => x.id === aid).rubric.crit.length, 2, 'แก้ต้นแบบไม่กระทบงานที่แนบไปแล้ว');
+  const sl = (await c('GET', '/api/s/' + s.key)).j.list.find(x => x.id === aid); assert.deepEqual(sl.rubric.crit[0].lv, ['ดีมาก', 'ดี', 'ปรับปรุง'], 'นักเรียนเห็นเกณฑ์ (ไม่เห็นคะแนน)'); assert.ok(!JSON.stringify(sl.rubric).includes('"p"'));
+  await c('POST', `/api/s/${s.key}/${aid}/text`, { text: 'รายงาน' }); await c('POST', `/api/s/${s.key}/${aid}/turnin`);
+  assert.equal((await t1('POST', `/api/assignments/${aid}/grade`, { student: s.id, status: 'graded', rubric: [0] })).s, 400); assert.equal((await t1('POST', `/api/assignments/${aid}/grade`, { student: s.id, status: 'graded', rubric: [9, 0] })).s, 400);
+  const g = (await t1('POST', `/api/assignments/${aid}/grade`, { student: s.id, status: 'graded', rubric: [1, 0], feedback: 'ดี' })).j; assert.equal(g.score, 8); await load(); const b = data.subs.find(x => x.a === aid && x.s === s.id); assert.equal(b.score, 8); assert.equal(b.rubric, '[1,0]');
+  assert.equal((await t1('POST', `/api/assignments/${aid}/grade`, { student: s.id, status: 'graded', rubric: [1, 0], score: 9 })).j.score, 9, 'ครูปรับคะแนนเองได้');
+  await t1('PUT', `/api/assignments/${aid}/rubric`, { rubric: null }); await load(); assert.equal(data.assignments.find(x => x.id === aid).rubric, null);
+  await t1('DELETE', `/api/rubrics/${rb.id}`); assert.equal((await t1('GET', '/api/rubrics')).j.length, 0); await t1('DELETE', '/api/assignments/' + aid);
+});
+test('งานกลุ่มแบบ Microsoft Teams: แบ่งกลุ่ม ส่งงานชิ้นเดียวทั้งกลุ่ม ตรวจครั้งเดียวได้ทุกคน', async () => {
+  await t1('POST', `/api/rooms/${room}/students`, { rows: [51, 52, 53, 54].map(n => ({ no: n, code: 'g' + n, name: `ด.ญ. กลุ่ม ${n}` })) }); await load();
+  const [m1, m2, m3, m4] = [51, 52, 53, 54].map(n => data.students.find(x => x.no === n)), c = client();
+  assert.equal((await t1('POST', `/api/rooms/${room}/gsets`, { name: 'ซ้ำ', groups: [{ name: 'A', members: [m1.id] }, { name: 'B', members: [m1.id] }] })).s, 400, 'คนเดียวอยู่สองกลุ่มไม่ได้');
+  const gs = (await t1('POST', `/api/rooms/${room}/gsets`, { name: 'กลุ่มโครงงาน', groups: [{ name: 'ทีมเหยี่ยว', members: [m1.id, m2.id, m3.id] }, { name: 'ทีมนกฮูก', members: [m4.id] }] })).j; assert.equal(gs.groups.length, 2); assert.deepEqual(gs.groups[0].members, [m1.id, m2.id, m3.id]);
+  assert.equal((await t2('GET', `/api/rooms/${room}/gsets`)).s, 404); assert.equal((await t1('POST', '/api/assignments', { rooms: [room], title: 'x', due: due(3), max: 10, announce: false, gset: gs.id, assign_all: false, students: [m1.id] })).s, 400, 'งานกลุ่มต้องมอบหมายทั้งห้อง');
+  const aid = (await t1('POST', '/api/assignments', { rooms: [room], title: 'โครงงานกลุ่ม', due: due(3), max: 20, announce: false, gset: gs.id })).j.id;
+  const E3 = await sseOpen(`/api/s/${m3.key}/events`); await E3.wait(e => e.t === 'hello');
+  assert.equal((await fetch(`${B}/api/s/${m2.key}/${aid}/file?name=poster.pdf`, { method: 'POST', body: 'POSTER', headers: { 'content-type': 'application/pdf' } })).status, 200); await E3.wait(e => e.t === 'sub' && e.kind === 'group');
+  const v3 = (await c('GET', '/api/s/' + m3.key)).j.list.find(x => x.id === aid); assert.equal(v3.files.length, 1, 'เพื่อนในกลุ่มเห็นไฟล์เดียวกัน'); assert.equal(v3.status, 'draft'); assert.equal(v3.group.name, 'ทีมเหยี่ยว'); assert.equal(v3.group.members.length, 3);
+  assert.equal((await client()('GET', `/file/${v3.files[0].id}?k=${m3.key}`)).j, 'POSTER', 'เพื่อนในกลุ่มเปิดไฟล์ได้'); assert.equal((await client()('GET', `/file/${v3.files[0].id}?k=${m4.key}`)).s, 404, 'กลุ่มอื่นเปิดไม่ได้');
+  const v4 = (await c('GET', '/api/s/' + m4.key)).j.list.find(x => x.id === aid); assert.equal(v4.files.length, 0); assert.equal(v4.status, 'todo');
+  await c('POST', `/api/s/${m3.key}/${aid}/turnin`); await load();
+  for (const m of [m1, m2, m3]) assert.equal(data.subs.find(x => x.a === aid && x.s === m.id)?.status, 'sent', `สมาชิก ${m.no} ส่งแล้วด้วย`); assert.ok(!data.subs.find(x => x.a === aid && x.s === m4.id));
+  for (const m of [m1, m2, m3]) assert.ok(app.db.prepare(`SELECT 1 FROM xp WHERE student_id=? AND ref=? AND kind='sub'`).get(m.id, String(aid)) || !app.db.prepare('SELECT game_on FROM rooms WHERE id=?').get(room).game_on, 'ทุกคนได้ EXP');
+  assert.equal((await t1('PUT', `/api/gsets/${gs.id}`, { name: 'แก้', groups: [{ name: 'A', members: [m1.id] }] })).s, 400, 'มีงานส่งแล้ว แก้กลุ่มไม่ได้'); assert.equal((await t1('DELETE', `/api/gsets/${gs.id}`)).s, 400);
+  await t1('POST', `/api/assignments/${aid}/grade`, { student: m2.id, status: 'graded', score: 17, feedback: 'ทำงานเป็นทีมดีมาก' }); await load();
+  for (const m of [m1, m2, m3]) assert.equal(data.subs.find(x => x.a === aid && x.s === m.id).score, 17, 'ตรวจครั้งเดียวได้ทุกคนในกลุ่ม'); await E3.wait(e => e.t === 'sub' && e.kind === 'graded');
+  assert.equal((await c('POST', `/api/s/${m1.key}/${aid}/unsubmit`)).s, 400, 'ตรวจแล้วยกเลิกไม่ได้');
+  const hl = (await t1('GET', `/api/assignments/${aid}/history?s=${m1.id}`)).j.list; assert.ok(hl.some(x => x.kind === 'turnin' && x.no === 53), 'ประวัติบอกว่าใครในกลุ่มเป็นคนส่ง');
+  E3.close(); await t1('DELETE', '/api/assignments/' + aid); assert.equal((await t1('DELETE', `/api/gsets/${gs.id}`)).s, 200); for (const m of [m1, m2, m3, m4]) await t1('DELETE', '/api/students/' + m.id);
+});
+test('สำรองข้อมูลอัตโนมัติ และหน้าสุขภาพระบบสำหรับเจ้าของ', async () => {
+  const o = client(); await o('POST', '/api/login', { email: 'own@x.co', password: 'ownerpass1' }); assert.equal((await t1('GET', '/api/owner/health')).s, 403);
+  const bk = (await o('POST', '/api/owner/backup')).j; assert.equal(bk.ok, 1); assert.ok(bk.size > 100);
+  const h = (await o('GET', '/api/owner/health')).j; assert.equal(h.backup.name, bk.name); assert.ok(h.backups.length >= 1); assert.ok(h.db > 0); assert.ok(h.counts.teachers >= 2);
+  const dl = await fetch(`${B}/api/owner/backup/${bk.name.replace('.db.gz', '')}`, { headers: { cookie: o.ck() } }); assert.equal(dl.status, 200); const raw = zlib.gunzipSync(Buffer.from(await dl.arrayBuffer())); assert.equal(raw.subarray(0, 15).toString(), 'SQLite format 3', 'ไฟล์สำรองเปิดเป็นฐานข้อมูลได้');
+  assert.equal((await fetch(`${B}/api/owner/backup/${bk.name.replace('.db.gz', '')}`, { headers: { cookie: t1.ck() } })).status, 403);
+  assert.equal(await (await fetch(B + '/healthz')).text(), 'ok');
 });
 test('อัปโหลดผ่านเว็บ จำกัดขนาด', async () => {
   const k = data.students[2].key, up = b => fetch(`${B}/api/s/${k}/${a1}/file?name=a.html`, { method: 'POST', body: b, headers: { 'content-type': 'text/html' } }).then(r => r.status, () => 'ตัดการเชื่อมต่อ');

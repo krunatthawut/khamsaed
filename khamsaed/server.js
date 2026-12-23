@@ -10,6 +10,8 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import zlib from 'node:zlib';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const scrypt = promisify(crypto.scrypt);
@@ -42,6 +44,8 @@ const same = (a, b) => { a = Buffer.from(String(a)); b = Buffer.from(String(b));
 const str = (v, max, name, need = true) => { v = String(v ?? '').replace(/\u0000/g, '').trim(); if (need && !v) bad(`กรุณากรอก${name}`); if (v.length > max) bad(`${name}ยาวเกิน ${max} ตัวอักษร`); return v; };
 
 export function createApp(env = process.env) {
+  // เก็บข้อผิดพลาดล่าสุดไว้ให้เจ้าของระบบดูในหน้าผู้ดูแล
+  const ERRS = globalThis.__ksErrs ||= []; if (!globalThis.__ksErrWrap) { globalThis.__ksErrWrap = 1; const o = console.error; console.error = (...x) => { if (!/ExperimentalWarning/.test(String(x[0]))) ERRS.push({ at: new Date().toISOString(), m: x.map(v => v?.stack || String(v)).join(' ').slice(0, 400) }); if (ERRS.length > 100) ERRS.shift(); o(...x); }; }
   const cfg = {
     base: (env.BASE_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
     secret: env.LINE_CHANNEL_SECRET || '', token: env.LINE_CHANNEL_ACCESS_TOKEN || '',
@@ -50,6 +54,7 @@ export function createApp(env = process.env) {
     trial: Number(env.TRIAL_DAYS || 30), quota: Number(env.STORAGE_MB || 2048) * MB, oa: env.LINE_OA_ID || '',
     gId: env.GOOGLE_CLIENT_ID || '', gSecret: env.GOOGLE_CLIENT_SECRET || '',
     gAuth: env.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth', gToken: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
+    pushSub: env.PUSH_SUBJECT || '', pushAny: env.PUSH_ALLOW_ANY === '1', backupKeep: Number(env.BACKUP_KEEP_DAYS || 14),
     gApi: env.GOOGLE_API || 'https://www.googleapis.com', gRevoke: env.GOOGLE_REVOKE_URL || 'https://oauth2.googleapis.com/revoke',
   };
   const files = path.join(cfg.dir, 'files'); fs.mkdirSync(files, { recursive: true });
@@ -100,9 +105,20 @@ export function createApp(env = process.env) {
   CREATE TABLE IF NOT EXISTS mutes(room_id INT NOT NULL REFERENCES rooms ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, until INT, PRIMARY KEY(room_id,student_id));
   CREATE TABLE IF NOT EXISTS plants(room_id INT NOT NULL REFERENCES rooms ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, date TEXT, PRIMARY KEY(student_id,date));
   CREATE TABLE IF NOT EXISTS previews(url TEXT PRIMARY KEY, title TEXT, image TEXT, site TEXT, ok INT, at INT);
+  CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY, assignment_id INT NOT NULL REFERENCES assignments ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, by TEXT NOT NULL, body TEXT NOT NULL, at TEXT NOT NULL, seen INT DEFAULT 0);
+  CREATE INDEX IF NOT EXISTS comments_as ON comments(assignment_id,student_id);
+  CREATE TABLE IF NOT EXISTS subhist(id INTEGER PRIMARY KEY, assignment_id INT NOT NULL REFERENCES assignments ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, kind TEXT NOT NULL, at TEXT NOT NULL, by TEXT, note TEXT);
+  CREATE INDEX IF NOT EXISTS subhist_as ON subhist(assignment_id,student_id);
+  CREATE TABLE IF NOT EXISTS rubrics(id INTEGER PRIMARY KEY, teacher_id INT NOT NULL REFERENCES teachers ON DELETE CASCADE, name TEXT NOT NULL, crit TEXT NOT NULL, at INT);
+  CREATE TABLE IF NOT EXISTS gsets(id INTEGER PRIMARY KEY, room_id INT NOT NULL REFERENCES rooms ON DELETE CASCADE, name TEXT NOT NULL, at INT);
+  CREATE TABLE IF NOT EXISTS sgroups(id INTEGER PRIMARY KEY, set_id INT NOT NULL REFERENCES gsets ON DELETE CASCADE, name TEXT NOT NULL, no INT);
+  CREATE TABLE IF NOT EXISTS gmembers(set_id INT NOT NULL REFERENCES gsets ON DELETE CASCADE, group_id INT NOT NULL REFERENCES sgroups ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, PRIMARY KEY(set_id,student_id));
+  CREATE TABLE IF NOT EXISTS pushsubs(id INTEGER PRIMARY KEY, who TEXT NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, teacher_id INT REFERENCES teachers ON DELETE CASCADE, student_id INT REFERENCES students ON DELETE CASCADE, at INT, fails INT DEFAULT 0, UNIQUE(endpoint,who));
+  CREATE TABLE IF NOT EXISTS reminded(assignment_id INT NOT NULL REFERENCES assignments ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, PRIMARY KEY(assignment_id,student_id));
+  CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
   CREATE TABLE IF NOT EXISTS boards(room_id INTEGER PRIMARY KEY REFERENCES rooms ON DELETE CASCADE, ink TEXT, media TEXT, disk TEXT, at INT);
   CREATE INDEX IF NOT EXISTS ch1 ON chat(room_id,id); CREATE INDEX IF NOT EXISTS pr1 ON praises(student_id); CREATE INDEX IF NOT EXISTS ku1 ON kudos(to_id); CREATE INDEX IF NOT EXISTS ku2 ON kudos(room_id,at); CREATE INDEX IF NOT EXISTS hp1 ON helps(room_id); CREATE INDEX IF NOT EXISTS pl1 ON plants(room_id);`);
-  for (const m of ['ALTER TABLE rooms ADD COLUMN bcfg TEXT', 'ALTER TABLE teachers ADD COLUMN line_uid TEXT', 'ALTER TABLE teachers ADD COLUMN line_code TEXT', 'ALTER TABLE teachers ADD COLUMN look TEXT', 'ALTER TABLE rooms ADD COLUMN bot_cmds TEXT', 'ALTER TABLE rooms ADD COLUMN layout TEXT', 'ALTER TABLE rooms ADD COLUMN theme TEXT', 'ALTER TABLE rooms ADD COLUMN decor TEXT', 'ALTER TABLE students ADD COLUMN look TEXT', "ALTER TABLE moods ADD COLUMN vis TEXT DEFAULT 'teacher'", 'ALTER TABLE moods ADD COLUMN share TEXT', 'ALTER TABLE rooms ADD COLUMN fr_n INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN fr_xp INT DEFAULT 10', 'ALTER TABLE rooms ADD COLUMN vr_p INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN vr_xp INT DEFAULT 8', 'ALTER TABLE rooms ADD COLUMN streak_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN gold_until INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN gold_x INT DEFAULT 2', 'ALTER TABLE rooms ADD COLUMN star_id INT', 'ALTER TABLE rooms ADD COLUMN star_note TEXT', 'ALTER TABLE rooms ADD COLUMN star_at TEXT', 'ALTER TABLE rooms ADD COLUMN chat_on INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN world_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN kudos_on INT DEFAULT 1']) try { db.exec(m); } catch {}
+  for (const m of ['ALTER TABLE assignments ADD COLUMN rubric TEXT', 'ALTER TABLE assignments ADD COLUMN gset_id INT', 'ALTER TABLE subs ADD COLUMN rubric TEXT', 'ALTER TABLE rooms ADD COLUMN bcfg TEXT', 'ALTER TABLE teachers ADD COLUMN line_uid TEXT', 'ALTER TABLE teachers ADD COLUMN line_code TEXT', 'ALTER TABLE teachers ADD COLUMN look TEXT', 'ALTER TABLE rooms ADD COLUMN bot_cmds TEXT', 'ALTER TABLE rooms ADD COLUMN layout TEXT', 'ALTER TABLE rooms ADD COLUMN theme TEXT', 'ALTER TABLE rooms ADD COLUMN decor TEXT', 'ALTER TABLE students ADD COLUMN look TEXT', "ALTER TABLE moods ADD COLUMN vis TEXT DEFAULT 'teacher'", 'ALTER TABLE moods ADD COLUMN share TEXT', 'ALTER TABLE rooms ADD COLUMN fr_n INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN fr_xp INT DEFAULT 10', 'ALTER TABLE rooms ADD COLUMN vr_p INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN vr_xp INT DEFAULT 8', 'ALTER TABLE rooms ADD COLUMN streak_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN gold_until INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN gold_x INT DEFAULT 2', 'ALTER TABLE rooms ADD COLUMN star_id INT', 'ALTER TABLE rooms ADD COLUMN star_note TEXT', 'ALTER TABLE rooms ADD COLUMN star_at TEXT', 'ALTER TABLE rooms ADD COLUMN chat_on INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN world_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN kudos_on INT DEFAULT 1']) try { db.exec(m); } catch {}
   for (const { id } of db.prepare('SELECT id FROM rooms WHERE key IS NULL').all()) db.prepare('UPDATE rooms SET key=? WHERE id=?').run(rnd(12), id);
   const cache = new Map();
   const q = s => { let p = cache.get(s); if (!p) cache.set(s, p = db.prepare(s)); return p; };
@@ -262,11 +278,22 @@ export function createApp(env = process.env) {
     }
     return out;
   };
+  let jobT = 0;
+  const jobs = async () => { if (Date.now() - jobT < 55e3) return; jobT = Date.now();
+    // เตือนนักเรียนก่อนครบกำหนด 1 วัน (เฉพาะคนที่ยังไม่ส่งและเปิดแจ้งเตือนไว้ ไม่ใช้โควตา LINE)
+    for (const a of all('SELECT * FROM assignments WHERE due>? AND due<=? AND created<=?', now(), now(864e5), now(-2 * 36e5))) {
+      const ids = asgSt(a).filter(id => !one(`SELECT 1 FROM subs WHERE assignment_id=? AND student_id=? AND status IN ('sent','graded')`, a.id, id) && !one('SELECT 1 FROM reminded WHERE assignment_id=? AND student_id=?', a.id, id) && one('SELECT 1 FROM pushsubs WHERE student_id=?', id));
+      if (!ids.length) continue; for (const id of ids) run('INSERT OR IGNORE INTO reminded VALUES(?,?)', a.id, id);
+      const r = one('SELECT name,subject FROM rooms WHERE id=?', a.room_id); pushTo({ students: ids }, { title: '⏰ ใกล้ครบกำหนดส่งแล้ว', body: `“${clip(a.title, 60)}” · ${r.subject || r.name} · ส่ง ${th(a.due)}`, tag: 'due' + a.id, url: '/s', urgent: true }); }
+    // สำรองฐานข้อมูลวันละครั้งหลังตี 2 เวลาไทย เก็บย้อนหลังตาม BACKUP_KEEP_DAYS (ค่าเริ่มต้น 14 วัน)
+    const bk = JSON.parse(kvGet('backup') || 'null'), h = new Date(Date.now() + 7 * 36e5).getUTCHours();
+    if (cfg.backupKeep > 0 && h >= 2 && bk?.day !== today() && !(bk && !bk.ok && bk.ts > Date.now() - 36e5)) await backup().catch(() => {}); };
   let ticking = false;
   const tick = async () => {
     if (ticking) return; ticking = true;
     try {
       run('DELETE FROM events WHERE at<?', ms() - 3 * 864e5); run('DELETE FROM pending WHERE at<?', ms() - 36e5); run('DELETE FROM sessions WHERE exp<?', ms()); run('DELETE FROM qr WHERE exp<?', ms()); run('DELETE FROM moods WHERE date<?', addDay(today(), -90)); run('DELETE FROM chat WHERE at<?', now(-30 * 864e5)); run('DELETE FROM mutes WHERE until<?', ms()); run('DELETE FROM praises WHERE at<?', now(-365 * 864e5)); run('DELETE FROM kudos WHERE at<?', now(-365 * 864e5)); run('DELETE FROM helps WHERE closed_at<?', now(-180 * 864e5)); run('DELETE FROM plants WHERE date<?', addDay(today(), -365)); run('DELETE FROM pgoals WHERE at<?', now(-365 * 864e5)); run('DELETE FROM previews WHERE at<?', ms() - 30 * 864e5); rm(all('SELECT disk FROM materials WHERE assignment_id IS NULL AND post_id IS NULL AND draft_id IS NULL AND at<? AND disk IS NOT NULL', ms() - 864e5)); run('DELETE FROM materials WHERE assignment_id IS NULL AND post_id IS NULL AND draft_id IS NULL AND at<?', ms() - 864e5);
+      try { await jobs(); } catch (e) { console.error('งานเบื้องหลัง:', e.message); }
       if (!cfg.token) return;
       for (const { id } of all(`SELECT id FROM outbox WHERE state='wait' AND push_at<=? ORDER BY at LIMIT 50`, now())) {
         const o = one(`SELECT * FROM outbox WHERE id=? AND state='wait'`, id); if (!o) continue;
@@ -326,6 +353,41 @@ export function createApp(env = process.env) {
   const tl = new Map();
   const tpub = (roomId, ev) => { const tid = one('SELECT teacher_id FROM rooms WHERE id=?', roomId)?.teacher_id, set = tl.get(tid); if (!set) return; const line = `data: ${JSON.stringify({ room: roomId, ...ev })}\n\n`; for (const res of set) { try { res.write(line); } catch {} } };
   const subEv = (st, a, kind) => queueMicrotask(() => { try { tpub(a.room_id, { t: 'sub', kind, a: a.id, s: st.id, no: st.no, name: st.name, title: a.title }); } catch (e) { console.error(e.message); } });
+  // ---------- Web Push (RFC 8291 aes128gcm + VAPID RFC 8292) ใช้ crypto ของ Node ไม่ต้องลงแพ็กเกจเพิ่ม ----------
+  const kvGet = k => one('SELECT v FROM kv WHERE k=?', k)?.v, kvSet = (k, v) => run('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, v);
+  const vapid = (() => { let v = kvGet('vapid'); if (!v) { const e = crypto.createECDH('prime256v1'); e.generateKeys(); const d = e.getPrivateKey(); v = JSON.stringify({ pub: e.getPublicKey().toString('base64url'), priv: Buffer.concat([Buffer.alloc(32 - d.length), d]).toString('base64url') }); kvSet('vapid', v); }
+    const o = JSON.parse(v), pub = Buffer.from(o.pub, 'base64url'); return { pub: o.pub, key: crypto.createPrivateKey({ key: { kty: 'EC', crv: 'P-256', d: o.priv, x: pub.subarray(1, 33).toString('base64url'), y: pub.subarray(33).toString('base64url') }, format: 'jwk' }) }; })();
+  const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
+  const hk = (salt, ikm, info, len) => Buffer.from(crypto.hkdfSync('sha256', ikm, salt, info, len));
+  const pushEnc = (sub, text) => { const ua = Buffer.from(sub.p256dh, 'base64url'), auth = Buffer.from(sub.auth, 'base64url'), e = crypto.createECDH('prime256v1'); e.generateKeys(); const asPub = e.getPublicKey(), salt = crypto.randomBytes(16);
+    const ikm = hk(auth, e.computeSecret(ua), Buffer.concat([Buffer.from('WebPush: info\0'), ua, asPub]), 32), cek = hk(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16), nonce = hk(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12);
+    const c = crypto.createCipheriv('aes-128-gcm', cek, nonce), body = Buffer.concat([c.update(Buffer.concat([Buffer.from(text, 'utf8'), Buffer.from([2])])), c.final(), c.getAuthTag()]), rs = Buffer.alloc(4); rs.writeUInt32BE(4096); return Buffer.concat([salt, rs, Buffer.from([65]), asPub, body]); };
+  const vapidAuth = ep => { const j = o => Buffer.from(JSON.stringify(o)).toString('base64url'), h = j({ typ: 'JWT', alg: 'ES256' }), p = j({ aud: new URL(ep).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: cfg.pushSub || (cfg.base.startsWith('https://') ? cfg.base : 'mailto:admin@khamsaed.app') });
+    return `vapid t=${h}.${p}.${crypto.sign('sha256', Buffer.from(h + '.' + p), { key: vapid.key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}, k=${vapid.pub}`; };
+  const pushOne = async (s, msg) => { try {
+      const r = await fetch(s.endpoint, { method: 'POST', signal: AbortSignal.timeout(15000), headers: { authorization: vapidAuth(s.endpoint), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: String(msg.ttl || 86400), urgency: msg.urgent ? 'high' : 'normal' }, body: pushEnc(s, JSON.stringify(msg)) });
+      if (r.status === 404 || r.status === 410) run('DELETE FROM pushsubs WHERE id=?', s.id); else if (!r.ok) { run('UPDATE pushsubs SET fails=fails+1 WHERE id=?', s.id); if (s.fails >= 9) run('DELETE FROM pushsubs WHERE id=?', s.id); } else if (s.fails) run('UPDATE pushsubs SET fails=0 WHERE id=?', s.id); return r.status;
+    } catch { try { run('UPDATE pushsubs SET fails=fails+1 WHERE id=?', s.id); } catch {} return 0; } };
+  const pushSend = async (where, msg) => { const ids = (where.students || []).map(Number).filter(Boolean), list = where.teacher ? all('SELECT * FROM pushsubs WHERE teacher_id=?', where.teacher) : ids.length ? all(`SELECT * FROM pushsubs WHERE student_id IN (${ids.join(',')})`) : [];
+    let n = 0; for (let i = 0; i < list.length; i += 20) n += (await Promise.all(list.slice(i, i + 20).map(x => pushOne(x, msg)))).filter(x => x >= 200 && x < 300).length; return n; };
+  const pushTo = (where, msg) => { setImmediate(() => pushSend(where, { icon: '/icon-192.png', ...msg }).catch(e => console.error('ส่งแจ้งเตือนไม่สำเร็จ:', e.message))); };
+  const clip = (t, n = 110) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+  // ---------- หน้านักเรียนอัปเดตสด ----------
+  const sl = new Map();
+  const spub = (ids, ev) => { const line = `data: ${JSON.stringify(ev)}\n\n`; for (const id of ids) for (const res of sl.get(Number(id)) || []) { try { res.write(line); } catch {} } };
+  const roomSt = rid => all('SELECT id FROM students WHERE room_id=?', rid).map(x => x.id);
+  const asgSt = a => a.assign_all !== 0 ? roomSt(a.room_id) : all('SELECT student_id id FROM assignees WHERE assignment_id=?', a.id).map(x => x.id);
+  // ---------- ประวัติการส่ง ----------
+  const hist = (a, sid, kind, by, note) => run('INSERT INTO subhist(assignment_id,student_id,kind,at,by,note) VALUES(?,?,?,?,?,?)', a.id, sid, kind, now(), by || null, note == null ? null : String(note).slice(0, 200));
+  // ---------- งานกลุ่ม: ทุกคนในกลุ่มใช้งานชิ้นเดียวกัน (เก็บที่ตัวแทนกลุ่ม แล้วสะท้อนสถานะไปทุกคน) ----------
+  const groupIds = (a, sid) => { if (!a.gset_id) return [sid]; const g = one('SELECT group_id FROM gmembers WHERE set_id=? AND student_id=?', a.gset_id, sid); return g ? all('SELECT student_id FROM gmembers WHERE group_id=? ORDER BY student_id', g.group_id).map(x => x.student_id) : [sid]; };
+  const grp = (s, a) => { const ids = groupIds(a, s.id), rep = ids[0] === s.id ? s : one('SELECT s.*,r.name room FROM students s JOIN rooms r ON r.id=s.room_id WHERE s.id=?', ids[0]); return { rep, ids }; };
+  const mirror = (a, g) => { if (g.ids.length < 2) return; const b = one('SELECT * FROM subs WHERE assignment_id=? AND student_id=?', a.id, g.rep.id);
+    for (const id of g.ids) { if (id === g.rep.id) continue;
+      if (!b) run('DELETE FROM subs WHERE assignment_id=? AND student_id=? AND NOT EXISTS (SELECT 1 FROM files f WHERE f.sub_id=subs.id)', a.id, id);
+      else run(`INSERT INTO subs(assignment_id,student_id,status,score,feedback,at,mark,rubric,text,links) VALUES(?,?,?,?,?,?,?,?,'','') ON CONFLICT(assignment_id,student_id) DO UPDATE SET status=excluded.status,score=excluded.score,feedback=excluded.feedback,at=excluded.at,mark=excluded.mark,rubric=excluded.rubric`, a.id, id, b.status, b.score, b.feedback, b.at, b.mark, b.rubric); } };
+  const teamEv = (a, g, s0) => { if (g.ids.length > 1) spub(g.ids.filter(i => i !== s0.id), { t: 'sub', a: a.id, kind: 'group', by: s0.name }); };
+  const studentOf = id => one('SELECT s.*,r.name room FROM students s JOIN rooms r ON r.id=s.room_id WHERE s.id=?', id);
   const usage = tid => one('SELECT coalesce(sum(f.size),0) n FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments x ON x.id=b.assignment_id JOIN rooms r ON r.id=x.room_id WHERE r.teacher_id=?', tid).n + one('SELECT coalesce(sum(size),0) n FROM materials WHERE teacher_id=?', tid).n;
   const saveDisk = async (stream, max) => {
     const disk = rnd(18), p = path.join(files, disk), out = fs.createWriteStream(p, { flags: 'wx' }); let size = 0;
@@ -528,9 +590,12 @@ export function createApp(env = process.env) {
     return { ...r, group_id: undefined, linked: !!r.group_id, bot_cmds: roomCmds(r), cmd_all: CMDS, board: bcfgOf(r), students: all('SELECT id,no,name,code,key FROM students WHERE room_id=? ORDER BY no', r.id),
       topics: all('SELECT id,name FROM topics WHERE room_id=? ORDER BY name', r.id),
       posts: all('SELECT * FROM posts WHERE room_id=? ORDER BY pinned DESC, id DESC', r.id).map(x => ({ ...x, materials: all('SELECT id,kind,url,name,mime,size,drive_link FROM materials WHERE post_id=?', x.id) })),
-      assignments: all('SELECT * FROM assignments WHERE room_id=? ORDER BY due DESC', r.id).map(a => ({ ...a, who: a.assign_all === 0 ? all('SELECT student_id FROM assignees WHERE assignment_id=?', a.id).map(x => x.student_id) : null, materials: all('SELECT id,kind,url,name,mime,size,drive_link FROM materials WHERE assignment_id=?', a.id), folder: one(`SELECT fid FROM gfolders WHERE teacher_id=? AND k=?`, t.id, 'a' + a.id)?.fid || null, text: remindText(r, a), news: newText(a, r) })),
+      assignments: all('SELECT * FROM assignments WHERE room_id=? ORDER BY due DESC', r.id).map(a => ({ ...a, rubric: rubOf(a), who: a.assign_all === 0 ? all('SELECT student_id FROM assignees WHERE assignment_id=?', a.id).map(x => x.student_id) : null, materials: all('SELECT id,kind,url,name,mime,size,drive_link FROM materials WHERE assignment_id=?', a.id), folder: one(`SELECT fid FROM gfolders WHERE teacher_id=? AND k=?`, t.id, 'a' + a.id)?.fid || null, text: remindText(r, a), news: newText(a, r) })),
+      gsets: all('SELECT * FROM gsets WHERE room_id=? ORDER BY id DESC', r.id).map(gsetOut),
+      hist: all(`SELECT h.assignment_id a,h.student_id s,sum(h.kind IN ('turnin','done')) n,sum(h.kind='unsubmit') u,max(CASE WHEN h.kind IN ('turnin','done') AND h.note='late' THEN 1 ELSE 0 END) l FROM subhist h JOIN assignments x ON x.id=h.assignment_id WHERE x.room_id=? GROUP BY h.assignment_id,h.student_id`, r.id).map(x => [x.a, x.s, x.n, x.u, x.l]),
+      cms: all(`SELECT c.assignment_id a,c.student_id s,count(*) n,sum(c.by='s' AND c.seen=0) u FROM comments c JOIN assignments x ON x.id=c.assignment_id WHERE x.room_id=? GROUP BY c.assignment_id,c.student_id`, r.id).map(x => [x.a, x.s, x.n, x.u || 0]),
       editing: all(`SELECT b.assignment_id a,b.student_id s FROM subs b JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status='draft'`, r.id).map(x => [x.a, x.s]),
-      subs: all(`SELECT b.id,b.assignment_id a,b.student_id s,b.status,b.score,b.at,b.text,b.links,b.feedback,b.mark FROM subs b JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status<>'draft'`, r.id),
+      subs: all(`SELECT b.id,b.assignment_id a,b.student_id s,b.status,b.score,b.at,b.text,b.links,b.feedback,b.mark,b.rubric FROM subs b JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status<>'draft'`, r.id),
       files: all(`SELECT f.id,f.sub_id,f.name,f.mime,f.drive_link FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status<>'draft'`, r.id),
       outbox: all(`SELECT o.id,o.kind,o.at,o.push_at,o.state,o.via,o.sent_at,o.err,a.title FROM outbox o JOIN assignments a ON a.id=o.assignment_id WHERE o.room_id=? AND o.state<>'skip' ORDER BY coalesce(o.sent_at,o.at) DESC LIMIT 40`, r.id) };
   }, T);
@@ -560,21 +625,24 @@ export function createApp(env = process.env) {
     const disk = rnd(18); fs.copyFileSync(path.join(files, x.disk), path.join(files, disk)); run(`INSERT INTO materials(teacher_id,${col},kind,name,disk,mime,size,at) VALUES(?,?,?,?,?,?,?,?)`, t.id, aid, 'file', x.name, disk, x.mime, x.size, ms());
   } };
   const who = (room, b) => { if (b.assign_all !== false) return null; const ids = [...new Set((Array.isArray(b.students) ? b.students : []).map(Number))]; if (!ids.length) bad('เลือกนักเรียนอย่างน้อย 1 คน'); for (const id of ids) if (!one('SELECT 1 FROM students WHERE id=? AND room_id=?', id, room)) bad('ไม่พบนักเรียนที่เลือก'); return ids; };
+  const gsetFor = (t, r, b, nRooms, sel) => { if (!b.gset) return null; if (nRooms > 1) bad('งานกลุ่มสั่งได้ทีละห้อง'); if (sel) bad('งานกลุ่มต้องมอบหมายให้นักเรียนทั้งห้อง'); const g = myGset(t, b.gset); if (g.room_id !== r.id) bad('ชุดกลุ่มนี้ไม่ใช่ของห้องนี้'); return g.id; };
   const createA = (t, b) => tx(() => {
     const rooms = [...new Set((Array.isArray(b.rooms) ? b.rooms : []).map(Number))].map(id => myRoom(t, id)); if (!rooms.length) bad('เลือกห้องอย่างน้อย 1 ห้อง'); if (rooms.length > 30) bad('เลือกได้ไม่เกิน 30 ห้อง');
     if (b.assign_all === false && rooms.length > 1) bad('เลือกนักเรียนบางคนได้เมื่อสั่งงานห้องเดียว');
     const f = aIn(b), mats = matIn(t, b.materials), ids = [];
     rooms.forEach((r, n) => {
-      const sel = who(r.id, b), id = Number(run('INSERT INTO assignments(room_id,title,detail,due,max,late_ok,created,topic_id,assign_all) VALUES(?,?,?,?,?,?,?,?,?)', r.id, ...f, now(), topicId(r.id, b.topic), sel ? 0 : 1).lastInsertRowid);
+      const sel = who(r.id, b), gs = gsetFor(t, r, b, rooms.length, sel), id = Number(run('INSERT INTO assignments(room_id,title,detail,due,max,late_ok,created,topic_id,assign_all,gset_id) VALUES(?,?,?,?,?,?,?,?,?,?)', r.id, ...f, now(), topicId(r.id, b.topic), sel ? 0 : 1, gs).lastInsertRowid);
       for (const s of sel || []) run('INSERT INTO assignees VALUES(?,?)', id, s);
       attach(t, id, mats, n > 0); const a = one('SELECT * FROM assignments WHERE id=?', id); if (b.announce !== false) queue(r, a, 'new', now()); schedule(r, a); ids.push(id);
+      const who_ = asgSt(a); queueMicrotask(() => spub(who_, { t: 'asg', id, title: a.title })); pushTo({ students: who_ }, { title: `📝 งานใหม่${a.gset_id ? ' (งานกลุ่ม)' : ''}: ${clip(a.title, 60)}`, body: `${r.subject || r.name} · ส่ง ${th(a.due)}`, tag: 'a' + id, url: '/s' });
     }); return { id: ids[0], ids };
   });
   on('POST', '/api/assignments', ({ t, b }) => createA(t, b), { ...W, after: 1 });
   on('POST', '/api/rooms/:n/assignments', ({ t, p, b }) => createA(t, { ...b, rooms: [p[0]] }), { ...W, after: 1 });
   on('PATCH', '/api/assignments/:n', ({ t, p, b }) => tx(() => {
     const a = myA(t, p[0]), r = myRoom(t, a.room_id), sel = who(r.id, b), mats = matIn(t, b.materials), keep = new Set(mats.filter(m => m.id).map(m => m.id));
-    run('UPDATE assignments SET title=?,detail=?,due=?,max=?,late_ok=?,topic_id=?,assign_all=? WHERE id=?', ...aIn(b), topicId(r.id, b.topic), sel ? 0 : 1, a.id);
+    if ('gset' in b) { const gs = gsetFor(t, r, b, 1, sel); if ((gs || null) !== (a.gset_id || null) && one(`SELECT 1 FROM subs WHERE assignment_id=? AND status<>'draft'`, a.id)) bad('มีนักเรียนส่งงานนี้แล้ว เปลี่ยนเป็นงานกลุ่มหรืองานเดี่ยวไม่ได้'); run('UPDATE assignments SET gset_id=? WHERE id=?', gs, a.id); }
+    run('UPDATE assignments SET title=?,detail=?,due=?,max=?,late_ok=?,topic_id=?,assign_all=? WHERE id=?', ...aIn(b), topicId(r.id, b.topic), sel ? 0 : 1, a.id); queueMicrotask(() => spub(asgSt(a), { t: 'asg', id: a.id, edit: 1 }));
     run('DELETE FROM assignees WHERE assignment_id=?', a.id); for (const s of sel || []) run('INSERT INTO assignees VALUES(?,?)', a.id, s);
     const gone = all('SELECT id,disk FROM materials WHERE assignment_id=?', a.id).filter(m => !keep.has(m.id)); for (const m of gone) run('DELETE FROM materials WHERE id=?', m.id); rm(gone.filter(m => m.disk));
     attach(t, a.id, mats, false); schedule(r, one('SELECT * FROM assignments WHERE id=?', a.id)); return {};
@@ -584,16 +652,26 @@ export function createApp(env = process.env) {
     if (usage(t.id) > cfg.quota) bad('พื้นที่เก็บไฟล์เต็มแล้ว เชื่อม Google Drive เพื่อเก็บไฟล์ในไดรฟ์ของคุณ'); const { disk, size } = await saveDisk(src, MAX_MAT); const id = Number(run('INSERT INTO materials(teacher_id,kind,name,disk,mime,size,at) VALUES(?,?,?,?,?,?,?)', t.id, 'file', name, disk, mime, size, ms()).lastInsertRowid); return { id, name, size, mime }; }, { ...W, raw: 1 });
   on('PATCH', '/api/topics/:n', ({ t, p, b }) => { const x = one('SELECT tp.* FROM topics tp JOIN rooms r ON r.id=tp.room_id WHERE tp.id=? AND r.teacher_id=?', Number(p[0]), t.id) || bad('ไม่พบหัวข้อ', 404); const n = str(b.name, 60, 'ชื่อหัวข้อ'); if (one('SELECT 1 FROM topics WHERE room_id=? AND name=? AND id<>?', x.room_id, n, x.id)) bad('มีหัวข้อนี้แล้ว'); run('UPDATE topics SET name=? WHERE id=?', n, x.id); return {}; }, W);
   on('DELETE', '/api/topics/:n', ({ t, p }) => { const x = one('SELECT tp.* FROM topics tp JOIN rooms r ON r.id=tp.room_id WHERE tp.id=? AND r.teacher_id=?', Number(p[0]), t.id) || bad('ไม่พบหัวข้อ', 404); run('UPDATE assignments SET topic_id=NULL WHERE topic_id=?', x.id); run('DELETE FROM topics WHERE id=?', x.id); return {}; }, T);
-  on('DELETE', '/api/assignments/:n', ({ t, p }) => { const a = myA(t, p[0]), f = [...filesOf('a.id', a.id), ...matsOf('a.id', a.id)]; run('DELETE FROM assignments WHERE id=?', a.id); rm(f); return {}; }, T);
+  on('DELETE', '/api/assignments/:n', ({ t, p }) => { const a = myA(t, p[0]), f = [...filesOf('a.id', a.id), ...matsOf('a.id', a.id)], w = asgSt(a); run('DELETE FROM assignments WHERE id=?', a.id); rm(f); spub(w, { t: 'asg', id: a.id, del: 1 }); return {}; }, T);
   on('POST', '/api/assignments/:n/remind', ({ t, p }) => { const a = myA(t, p[0]), r = myRoom(t, a.room_id); if (!missing(a).length) bad('งานนี้ส่งครบทุกคนแล้ว'); if (!r.group_id && r.mode !== 'dm') bad('ยังไม่ได้ผูกกลุ่ม LINE ใช้ปุ่มคัดลอกแทนได้'); if (!one(`SELECT 1 FROM outbox WHERE assignment_id=? AND kind='remind' AND state IN('wait','busy') AND at<=?`, a.id, now())) queue(r, a, 'remind', now()); return {}; }, { ...W, after: 1 });
-  on('POST', '/api/assignments/:n/grade', ({ t, p, b }) => {
-    const a = myA(t, p[0]), s = mySt(t, b.student); if (s.room_id !== a.room_id) bad('ไม่พบนักเรียน', 404);
-    if (b.status === 'none') { const f = all('SELECT f.disk FROM files f JOIN subs b ON b.id=f.sub_id WHERE b.assignment_id=? AND b.student_id=?', a.id, s.id); run('DELETE FROM subs WHERE assignment_id=? AND student_id=?', a.id, s.id); unearn(s.id, a.id); rm(f); subEv(s, a, 'grade'); return {}; }
+  const rubOf = a => { try { return a.rubric ? JSON.parse(a.rubric) : null; } catch { return null; } };
+  on('POST', '/api/assignments/:n/grade', ({ t, p, b }) => tx(() => {
+    const a = myA(t, p[0]), s0 = mySt(t, b.student); if (s0.room_id !== a.room_id) bad('ไม่พบนักเรียน', 404); const g = grp(s0, a), s = g.rep;
+    if (b.status === 'none') { const f = all('SELECT f.disk FROM files f JOIN subs b ON b.id=f.sub_id WHERE b.assignment_id=? AND b.student_id IN (' + g.ids.join(',') + ')', a.id); for (const id of g.ids) { run('DELETE FROM subs WHERE assignment_id=? AND student_id=?', a.id, id); unearn(id, a.id); hist(a, id, 'deleted', 't'); } rm(f); subEv(s0, a, 'grade'); spub(g.ids, { t: 'sub', a: a.id, kind: 'none' }); return {}; }
     if (!['sent', 'graded', 'redo'].includes(b.status)) bad('สถานะไม่ถูกต้อง');
-    if (one(`SELECT 1 FROM subs WHERE assignment_id=? AND student_id=? AND status='draft'`, a.id, s.id)) bad(`${s.no}. ${s.name} ยกเลิกการส่งงานนี้แล้ว กำลังแก้ไข รอให้นักเรียนกดส่งอีกครั้งก่อนตรวจ`, 409);
-    const sc = b.score === '' || b.score == null ? null : Number(b.score); if (sc !== null && !(sc >= 0 && sc <= a.max)) bad(`คะแนนต้องอยู่ระหว่าง 0 ถึง ${a.max}`); if (b.status === 'graded' && sc === null) bad('กรุณาใส่คะแนน');
-    run(`INSERT INTO subs(assignment_id,student_id,status,score,feedback,at) VALUES(?,?,?,?,?,?) ON CONFLICT(assignment_id,student_id) DO UPDATE SET status=excluded.status,score=excluded.score,feedback=excluded.feedback`, a.id, s.id, b.status, sc, str(b.feedback, 2000, 'ความเห็น', false), now()); subEv(s, a, 'grade'); return {};
-  }, W);
+    if (one(`SELECT 1 FROM subs WHERE assignment_id=? AND student_id=? AND status='draft'`, a.id, s.id)) bad(`${s0.no}. ${s0.name} ยกเลิกการส่งงานนี้แล้ว กำลังแก้ไข รอให้นักเรียนกดส่งอีกครั้งก่อนตรวจ`, 409);
+    let sc = b.score === '' || b.score == null ? null : Number(b.score), rub = null; const R = rubOf(a);
+    if (R && Array.isArray(b.rubric)) { if (b.rubric.length !== R.crit.length) bad('เกณฑ์ไม่ตรงกับงานนี้ ลองเปิดหน้าใหม่');
+      rub = b.rubric.map((v, i) => v == null || v === '' ? null : Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) < R.crit[i].lv.length ? Number(v) : bad('ระดับคะแนนไม่ถูกต้อง'));
+      if (sc === null && rub.some(v => v !== null)) sc = rub.reduce((x, v, i) => x + (v === null ? 0 : R.crit[i].lv[v].p), 0); }
+    if (sc !== null && !(sc >= 0 && sc <= a.max)) bad(`คะแนนต้องอยู่ระหว่าง 0 ถึง ${a.max}`); if (b.status === 'graded' && sc === null) bad('กรุณาใส่คะแนน');
+    const prev = one('SELECT status FROM subs WHERE assignment_id=? AND student_id=?', a.id, s.id)?.status, fb = str(b.feedback, 2000, 'ความเห็น', false);
+    for (const id of g.ids) { run(`INSERT INTO subs(assignment_id,student_id,status,score,feedback,at,rubric) VALUES(?,?,?,?,?,?,?) ON CONFLICT(assignment_id,student_id) DO UPDATE SET status=excluded.status,score=excluded.score,feedback=excluded.feedback,rubric=excluded.rubric`, a.id, id, b.status, sc, fb, now(), rub ? JSON.stringify(rub) : null);
+      if (b.status !== prev || b.status === 'graded') hist(a, id, { graded: 'graded', redo: 'redo', sent: 'received' }[b.status], 't', b.status === 'graded' ? sc : b.status === 'redo' ? clip(fb, 120) : null); }
+    subEv(s0, a, 'grade');
+    if (b.status !== prev && b.status !== 'sent') { spub(g.ids, { t: 'sub', a: a.id, kind: b.status, title: a.title }); pushTo({ students: g.ids }, b.status === 'graded' ? { title: '✅ ครูตรวจงานแล้ว', body: `“${clip(a.title, 70)}” ตรวจเรียบร้อยแล้ว`, tag: 'g' + a.id, url: '/s' } : { title: '✏️ ครูส่งงานกลับให้แก้', body: `“${clip(a.title, 60)}”${fb ? ' · ' + clip(fb, 80) : ''}`, tag: 'g' + a.id, url: '/s', urgent: true }); }
+    return { score: sc };
+  }), W);
   on('GET', '/api/rooms/:n/attendance/(\\d{4}-\\d\\d-\\d\\d)', ({ t, p }) => { const r = myRoom(t, p[0]); return Object.fromEntries(all('SELECT student_id,status FROM attendance WHERE room_id=? AND date=?', r.id, p[1]).map(x => [x.student_id, x.status])); }, T);
   on('PUT', '/api/rooms/:n/attendance/(\\d{4}-\\d\\d-\\d\\d)', ({ t, p, b }) => tx(() => { const r = myRoom(t, p[0]); if (!isDate(p[1])) bad('วันที่ไม่ถูกต้อง'); for (const [id, s] of Object.entries(b)) { if (mySt(t, id).room_id !== r.id) bad('ไม่พบนักเรียน'); if (!s) run('DELETE FROM attendance WHERE date=? AND student_id=?', p[1], Number(id)); else if ('plsa'.includes(s) && s.length === 1) run('INSERT OR REPLACE INTO attendance VALUES(?,?,?,?)', r.id, p[1], Number(id), s); } return {}; }), W);
   on('POST', '/api/rooms/:n/qr', ({ t, p }) => { const id = rnd(9); run('INSERT INTO qr VALUES(?,?,?,?,?)', id, myRoom(t, p[0]).id, today(), rnd(24), ms() + 36e5); return { id }; }, W);
@@ -644,12 +722,99 @@ export function createApp(env = process.env) {
     for (const [k, v] of [['signup', b.signup], ['code', code], ['trial', String(trial)]]) run('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, v); return {}; }, T);
   // นักเรียน
   const stat = b => !b ? 'todo' : b.status === 'graded' ? 'done' : b.status === 'redo' ? 'redo' : b.status === 'draft' ? 'draft' : 'checking';
+  // ---------- ความเห็นส่วนตัวในงาน (ครู ↔ นักเรียนรายคน แบบ private comment) ----------
+  const cmList = (aid, sid) => all('SELECT id,by,body,at FROM comments WHERE assignment_id=? AND student_id=? ORDER BY id', aid, sid);
+  on('GET', '/api/s/:k/:n/comments', ({ p }) => { const s = byKey(p[0]), a = sA(s, p[1]); run(`UPDATE comments SET seen=1 WHERE assignment_id=? AND student_id=? AND by='t'`, a.id, s.id); return { list: cmList(a.id, s.id) }; });
+  on('POST', '/api/s/:k/:n/comments', ({ p, b }) => { const s = byKey(p[0]), a = sA(s, p[1]); limit('cm' + s.id, 40, 36e5); const body = str(b.body, 1000, 'ความเห็น'), at = now();
+    const id = Number(run(`INSERT INTO comments(assignment_id,student_id,by,body,at) VALUES(?,?,'s',?,?)`, a.id, s.id, body, at).lastInsertRowid);
+    tpub(a.room_id, { t: 'cm', a: a.id, s: s.id, no: s.no, name: s.name, title: a.title, body: clip(body, 80) }); const r = one('SELECT teacher_id,name FROM rooms WHERE id=?', a.room_id);
+    pushTo({ teacher: r.teacher_id }, { title: `💬 ${s.no}. ${s.name}`, body: `${clip(body, 90)} · ${clip(a.title, 40)}`, tag: `cm${a.id}-${s.id}`, url: `/app#/r/${a.room_id}/a/${a.id}?s=${s.id}` }); return { id, at }; });
+  on('GET', '/api/assignments/:n/comments', ({ t, p, url }) => { const a = myA(t, p[0]), s = mySt(t, url.searchParams.get('s')); if (s.room_id !== a.room_id) bad('ไม่พบนักเรียน', 404); run(`UPDATE comments SET seen=1 WHERE assignment_id=? AND student_id=? AND by='s'`, a.id, s.id); return { list: cmList(a.id, s.id) }; }, T);
+  on('POST', '/api/assignments/:n/comments', ({ t, p, b }) => { const a = myA(t, p[0]), s = mySt(t, b.student); if (s.room_id !== a.room_id) bad('ไม่พบนักเรียน', 404); limit('tcm' + t.id, 300, 36e5); const body = str(b.body, 1000, 'ความเห็น'), at = now();
+    const id = Number(run(`INSERT INTO comments(assignment_id,student_id,by,body,at) VALUES(?,?,'t',?,?)`, a.id, s.id, body, at).lastInsertRowid);
+    spub([s.id], { t: 'cm', a: a.id, title: a.title }); pushTo({ students: [s.id] }, { title: '💬 ครูตอบความเห็นในงาน', body: `“${clip(a.title, 50)}”: ${clip(body, 80)}`, tag: 'cm' + a.id, url: '/s' }); return { id, at }; }, W);
+  // ---------- เกณฑ์ให้คะแนน (rubric) ใช้ซ้ำได้ ----------
+  const rubIn = b => { const name = str(b.name, 80, 'ชื่อเกณฑ์'), c = Array.isArray(b.crit) ? b.crit : []; if (!c.length || c.length > 12) bad('เกณฑ์ต้องมี 1 ถึง 12 ข้อ');
+    const crit = c.map(x => { const lv = Array.isArray(x?.lv) ? x.lv : []; if (!lv.length || lv.length > 6) bad('แต่ละข้อมีระดับได้ 1 ถึง 6 ระดับ');
+      return { n: str(x.n, 80, 'หัวข้อการประเมิน'), d: String(x.d || '').trim().slice(0, 300), lv: lv.map(l => { const p = Number(l?.p); if (!(p >= 0 && p <= 1000)) bad('คะแนนแต่ละระดับต้องอยู่ระหว่าง 0 ถึง 1000'); return { l: str(l.l, 60, 'ชื่อระดับ'), p }; }) }; });
+    return { name, crit }; };
+  const rubTotal = R => R.crit.reduce((x, c) => x + Math.max(...c.lv.map(l => l.p)), 0);
+  const rubOut = r => { const R = { name: r.name, crit: JSON.parse(r.crit) }; return { id: r.id, ...R, total: rubTotal(R) }; };
+  const myRub = (t, id) => one('SELECT * FROM rubrics WHERE id=? AND teacher_id=?', Number(id), t.id) || bad('ไม่พบเกณฑ์นี้', 404);
+  on('GET', '/api/rubrics', ({ t }) => all('SELECT * FROM rubrics WHERE teacher_id=? ORDER BY id DESC', t.id).map(rubOut), T);
+  on('POST', '/api/rubrics', ({ t, b }) => { if (one('SELECT count(*) n FROM rubrics WHERE teacher_id=?', t.id).n >= 200) bad('มีเกณฑ์ครบ 200 ชุดแล้ว ลบชุดที่ไม่ใช้ก่อน'); const R = rubIn(b); return rubOut(one('SELECT * FROM rubrics WHERE id=?', Number(run('INSERT INTO rubrics(teacher_id,name,crit,at) VALUES(?,?,?,?)', t.id, R.name, JSON.stringify(R.crit), ms()).lastInsertRowid))); }, W);
+  on('PATCH', '/api/rubrics/:n', ({ t, p, b }) => { const r = myRub(t, p[0]), R = rubIn(b); run('UPDATE rubrics SET name=?,crit=? WHERE id=?', R.name, JSON.stringify(R.crit), r.id); return rubOut(one('SELECT * FROM rubrics WHERE id=?', r.id)); }, W);
+  on('DELETE', '/api/rubrics/:n', ({ t, p }) => { run('DELETE FROM rubrics WHERE id=?', myRub(t, p[0]).id); return {}; }, W);
+  on('PUT', '/api/assignments/:n/rubric', ({ t, p, b }) => tx(() => { const a = myA(t, p[0]);
+    if (b.rubric == null) { run('UPDATE assignments SET rubric=NULL WHERE id=?', a.id); return { rubric: null }; }
+    const R = b.rubric === 'own' ? rubIn(b) : (() => { const r = myRub(t, b.rubric); return { name: r.name, crit: JSON.parse(r.crit) }; })(), tot = rubTotal(R);
+    if (tot > 1000) bad('คะแนนรวมของเกณฑ์ต้องไม่เกิน 1000'); run('UPDATE assignments SET rubric=?,max=CASE WHEN ? THEN ? ELSE max END WHERE id=?', JSON.stringify(R), b.setMax === false ? 0 : 1, tot, a.id);
+    spub(asgSt(a), { t: 'asg', id: a.id, edit: 1 }); return { rubric: R, max: b.setMax === false ? a.max : tot }; }), W);
+  // ---------- แบ่งกลุ่ม (ใช้กับงานกลุ่ม ส่งงานชิ้นเดียวกันทั้งกลุ่ม) ----------
+  const gsetOut = g => ({ id: g.id, name: g.name, groups: all('SELECT id,name,no FROM sgroups WHERE set_id=? ORDER BY no,id', g.id).map(x => ({ ...x, members: all('SELECT m.student_id FROM gmembers m JOIN students s ON s.id=m.student_id WHERE m.group_id=? ORDER BY s.no', x.id).map(y => y.student_id) })), used: one('SELECT count(*) n FROM assignments WHERE gset_id=?', g.id).n });
+  const myGset = (t, id) => one('SELECT g.* FROM gsets g JOIN rooms r ON r.id=g.room_id WHERE g.id=? AND r.teacher_id=?', Number(id), t.id) || bad('ไม่พบชุดกลุ่มนี้', 404);
+  const gsetSave = (r, setId, b) => { const gs = Array.isArray(b.groups) ? b.groups : []; if (gs.length < 1 || gs.length > 60) bad('มีได้ 1 ถึง 60 กลุ่ม'); const seen = new Set();
+    run('DELETE FROM sgroups WHERE set_id=?', setId);
+    gs.forEach((g, i) => { const mem = [...new Set((Array.isArray(g.members) ? g.members : []).map(Number))]; const gid = Number(run('INSERT INTO sgroups(set_id,name,no) VALUES(?,?,?)', setId, str(g.name || `กลุ่ม ${i + 1}`, 40, 'ชื่อกลุ่ม'), i + 1).lastInsertRowid);
+      for (const sid of mem) { if (seen.has(sid)) bad('นักเรียนหนึ่งคนอยู่ได้กลุ่มเดียว'); if (!one('SELECT 1 FROM students WHERE id=? AND room_id=?', sid, r.id)) bad('ไม่พบนักเรียนในห้องนี้'); seen.add(sid); run('INSERT INTO gmembers(set_id,group_id,student_id) VALUES(?,?,?)', setId, gid, sid); } }); };
+  on('GET', '/api/rooms/:n/gsets', ({ t, p }) => all('SELECT * FROM gsets WHERE room_id=? ORDER BY id DESC', myRoom(t, p[0]).id).map(gsetOut), T);
+  on('POST', '/api/rooms/:n/gsets', ({ t, p, b }) => tx(() => { const r = myRoom(t, p[0]); if (one('SELECT count(*) n FROM gsets WHERE room_id=?', r.id).n >= 50) bad('ห้องนี้มีชุดกลุ่มครบ 50 ชุดแล้ว'); const id = Number(run('INSERT INTO gsets(room_id,name,at) VALUES(?,?,?)', r.id, str(b.name, 60, 'ชื่อชุดกลุ่ม'), ms()).lastInsertRowid); gsetSave(r, id, b); return gsetOut(one('SELECT * FROM gsets WHERE id=?', id)); }), W);
+  on('PUT', '/api/gsets/:n', ({ t, p, b }) => tx(() => { const g = myGset(t, p[0]), r = myRoom(t, g.room_id); if (one(`SELECT 1 FROM subs b JOIN assignments a ON a.id=b.assignment_id WHERE a.gset_id=? AND b.status<>'draft'`, g.id)) bad('มีงานกลุ่มที่ส่งแล้ว แก้สมาชิกกลุ่มไม่ได้ สร้างชุดกลุ่มใหม่แทน');
+    run('UPDATE gsets SET name=? WHERE id=?', str(b.name, 60, 'ชื่อชุดกลุ่ม'), g.id); gsetSave(r, g.id, b); return gsetOut(one('SELECT * FROM gsets WHERE id=?', g.id)); }), W);
+  on('DELETE', '/api/gsets/:n', ({ t, p }) => { const g = myGset(t, p[0]); if (one('SELECT 1 FROM assignments WHERE gset_id=?', g.id)) bad('ชุดกลุ่มนี้ใช้กับงานอยู่ เปลี่ยนงานเป็นงานเดี่ยวหรือลบงานก่อน'); run('DELETE FROM gsets WHERE id=?', g.id); return {}; }, W);
+  // ---------- ประวัติการส่ง และความสม่ำเสมอ ----------
+  on('GET', '/api/assignments/:n/history', ({ t, p, url }) => { const a = myA(t, p[0]), s = mySt(t, url.searchParams.get('s')); if (s.room_id !== a.room_id) bad('ไม่พบนักเรียน', 404); const ids = groupIds(a, s.id);
+    return { list: all(`SELECT h.kind,h.at,h.by,h.note,h.student_id s,st.no,st.name FROM subhist h JOIN students st ON st.id=h.student_id WHERE h.assignment_id=? AND h.student_id IN (${ids.join(',')}) ORDER BY h.id`, a.id).filter((x, i, l) => ids.length < 2 || x.by !== 't' || i === 0 || !(l[i - 1].by === 't' && l[i - 1].at === x.at && l[i - 1].kind === x.kind)) }; }, T);
+  on('GET', '/api/students/:n/history', ({ t, p }) => { const s = mySt(t, p[0]), N = now();
+    const as = all(`SELECT a.id,a.title,a.due,a.late_ok,b.status,b.at FROM assignments a LEFT JOIN subs b ON b.assignment_id=a.id AND b.student_id=? WHERE a.room_id=? AND (a.assign_all<>0 OR EXISTS(SELECT 1 FROM assignees x WHERE x.assignment_id=a.id AND x.student_id=?)) ORDER BY a.due DESC`, s.id, s.room_id, s.id);
+    const ev = all(`SELECT h.assignment_id a,h.kind,h.at,h.note,h.by FROM subhist h WHERE h.student_id=? ORDER BY h.id DESC LIMIT 300`, s.id), first = new Map(); for (const e of [...ev].reverse()) if (['turnin', 'done'].includes(e.kind) && !first.has(e.a)) first.set(e.a, e.at);
+    const rows = as.map(a => { const sent = a.status && a.status !== 'draft' && a.status !== 'redo', f = first.get(a.id) || (sent ? a.at : null), n = ev.filter(e => e.a === a.id && ['turnin', 'done'].includes(e.kind)).length, u = ev.filter(e => e.a === a.id && e.kind === 'unsubmit').length;
+      return { id: a.id, title: a.title, due: a.due, status: !a.status || a.status === 'draft' ? (a.due < N ? 'missing' : 'todo') : a.status, first: f, last: sent ? a.at : null, late: !!(f && f > a.due), turnins: n, unsubmits: u }; });
+    const due = rows.filter(r => r.due < N || r.status !== 'todo' && r.status !== 'missing'), sentN = due.filter(r => r.first).length;
+    return { student: { id: s.id, no: s.no, name: s.name }, stats: { assigned: rows.length, due: due.length, sent: sentN, ontime: due.filter(r => r.first && !r.late).length, late: due.filter(r => r.late).length, missing: rows.filter(r => r.status === 'missing').length, unsubmits: rows.reduce((x, r) => x + r.unsubmits, 0), rate: due.length ? Math.round(due.filter(r => r.first && !r.late).length / due.length * 100) : null }, rows, events: ev.slice(0, 60) }; }, T);
+  // ---------- แจ้งเตือนบนเครื่อง ----------
+  const subIn = b => { const x = b?.sub || {}, ep = String(x.endpoint || ''), k = x.keys || {}, p256 = String(k.p256dh || '').replace(/=+$/, ''), au = String(k.auth || '').replace(/=+$/, '');
+    if (!URL.canParse(ep) || ep.length > 1000 || !(ep.startsWith('https://') || (cfg.pushAny && ep.startsWith('http://')))) bad('การแจ้งเตือนไม่ถูกต้อง'); if (!cfg.pushAny && !PUSH_HOSTS.test(new URL(ep).hostname)) bad('เบราว์เซอร์นี้ใช้บริการแจ้งเตือนที่ระบบยังไม่รองรับ');
+    if (!/^[\w-]{86,88}$/.test(p256) || !/^[\w-]{21,24}$/.test(au)) bad('การแจ้งเตือนไม่ถูกต้อง'); return [ep, p256, au]; };
+  const subSave = (who, tid, sid, b) => { const [ep, p256, au] = subIn(b); run('INSERT INTO pushsubs(who,endpoint,p256dh,auth,teacher_id,student_id,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(endpoint,who) DO UPDATE SET p256dh=excluded.p256dh,auth=excluded.auth,fails=0,at=excluded.at', who, ep, p256, au, tid, sid, ms()); return { ok: 1 }; };
+  on('GET', '/api/push/key', () => ({ key: vapid.pub }));
+  on('POST', '/api/me/push', ({ t, b }) => { limit('ps' + t.id, 30, 36e5); return subSave('t' + t.id, t.id, null, b); }, T);
+  on('DELETE', '/api/me/push', ({ t, b }) => { run('DELETE FROM pushsubs WHERE who=? AND endpoint=?', 't' + t.id, String(b.endpoint || '')); return {}; }, T);
+  on('POST', '/api/me/push/test', async ({ t }) => { limit('pt' + t.id, 10, 36e5); return { sent: await pushSend({ teacher: t.id }, { title: '🔔 น้องคำแสด', body: 'การแจ้งเตือนบนเครื่องนี้ใช้งานได้แล้ว', icon: '/icon-192.png', url: '/app', tag: 'test' }) }; }, T);
+  on('POST', '/api/s/:k/push', ({ p, b }) => { const s = byKey(p[0]); limit('sps' + s.id, 30, 36e5); return subSave('s' + s.id, null, s.id, b); });
+  on('DELETE', '/api/s/:k/push', ({ p, b }) => { const s = byKey(p[0]); run('DELETE FROM pushsubs WHERE who=? AND endpoint=?', 's' + s.id, String(b.endpoint || '')); return {}; });
+  on('POST', '/api/s/:k/push/test', async ({ p }) => { const s = byKey(p[0]); limit('spt' + s.id, 10, 36e5); return { sent: await pushSend({ students: [s.id] }, { title: '🔔 น้องคำแสด', body: 'เปิดการแจ้งเตือนแล้ว ครูโพสต์หรือสั่งงานจะเด้งบอกทันที', icon: '/icon-192.png', url: '/s', tag: 'test' }) }; });
+  // ---------- ช่องอัปเดตสดของนักเรียน ----------
+  on('GET', '/api/s/:k/events', ({ p, req, res }) => { const s = byKey(p[0]); res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no', connection: 'keep-alive' }); res.write('retry: 3000\n\ndata: {"t":"hello"}\n\n');
+    let set = sl.get(s.id); if (!set) sl.set(s.id, set = new Set()); if (set.size >= 6) { const o = set.values().next().value; set.delete(o); try { o.end(); } catch {} } set.add(res);
+    const hb = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 25000); hb.unref?.(); req.on('close', () => { clearInterval(hb); set.delete(res); if (!set.size) sl.delete(s.id); }); });
+  // ---------- สุขภาพระบบ และสำรองข้อมูลอัตโนมัติ (เจ้าของระบบ) ----------
+  const bkDir = path.join(cfg.dir, 'backups'); fs.mkdirSync(bkDir, { recursive: true });
+  const bkList = () => fs.readdirSync(bkDir).filter(f => /^khamsaed-\d{4}-\d\d-\d\d(-\d{6})?\.db\.gz$/.test(f)).sort().reverse().map(f => ({ name: f, size: fs.statSync(path.join(bkDir, f)).size }));
+  const backup = async (tag) => { const day = today(), name = `khamsaed-${day}${tag ? '-' + new Date().toISOString().slice(11, 19).replace(/:/g, '') : ''}.db.gz`, tmp = path.join(bkDir, `tmp-${rnd(8)}.db`);
+    try { db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`); await pipeline(fs.createReadStream(tmp), zlib.createGzip({ level: 6 }), fs.createWriteStream(path.join(bkDir, name)));
+      const size = fs.statSync(path.join(bkDir, name)).size; let drive = null;
+      const o = one('SELECT * FROM teachers WHERE owner=1 AND g_refresh IS NOT NULL ORDER BY id LIMIT 1'); if (o && driveOn(o)) { try { await gUpload(o, () => folder(o, 'bk', 'สำรองข้อมูลระบบ', () => rootF(o)), name, 'application/gzip', fs.readFileSync(path.join(bkDir, name))); drive = 1; } catch (e) { console.error('ส่งสำรองข้อมูลขึ้น Drive ไม่สำเร็จ:', e.message); drive = 0; } }
+      const keep = bkList(), cut = addDay(day, -cfg.backupKeep); for (const f of keep) if (f.name.slice(9, 19) < cut) fs.rmSync(path.join(bkDir, f.name), { force: true });
+      const info = { day, at: now(), ts: Date.now(), name, size, ok: 1, drive }; kvSet('backup', JSON.stringify(info)); return info;
+    } catch (e) { console.error('สำรองข้อมูลไม่สำเร็จ:', e.message); const info = { day, at: now(), ts: Date.now(), ok: 0, err: e.message.slice(0, 200) }; kvSet('backup', JSON.stringify(info)); throw e; } finally { fs.rmSync(tmp, { force: true }); } };
+  const started = Date.now();
+  on('GET', '/api/owner/health', ({ t }) => { own(t); const sz = f => { try { return fs.statSync(path.join(cfg.dir, f)).size; } catch { return 0; } }, mem = process.memoryUsage();
+    return { uptime: Math.round((Date.now() - started) / 1000), node: process.version, mem: { rss: mem.rss, heap: mem.heapUsed }, db: sz('khamsaed.db') + sz('khamsaed.db-wal'), backup: JSON.parse(kvGet('backup') || 'null'), backups: bkList().slice(0, 20), errors: ERRS.slice(-30).reverse(),
+      live: { teachers: [...tl.values()].reduce((x, s) => x + s.size, 0), students: [...sl.values()].reduce((x, s) => x + s.size, 0), worlds: live.size }, push: one('SELECT count(*) n FROM pushsubs').n, counts: { teachers: one('SELECT count(*) n FROM teachers').n, rooms: one('SELECT count(*) n FROM rooms').n, students: one('SELECT count(*) n FROM students').n, subs: one('SELECT count(*) n FROM subs').n } }; }, T);
+  on('POST', '/api/owner/backup', async ({ t }) => { own(t); limit('bk' + t.id, 20, 36e5); return await backup(true); }, T);
+  on('GET', '/api/owner/backup/:k', ({ t, p, res }) => { own(t); const f = bkList().find(x => x.name.startsWith(p[0] + '.') || x.name === p[0] + '.db.gz') || bad('ไม่พบไฟล์สำรอง', 404);
+    res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': f.size, 'content-disposition': `attachment; filename="${f.name}"`, 'cache-control': 'no-store' }); fs.createReadStream(path.join(bkDir, f.name)).pipe(res); }, T);
   on('GET', '/api/events', ({ t, req, res }) => { res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no', connection: 'keep-alive' }); res.write('retry: 3000\n\ndata: {"t":"hello"}\n\n');
     let set = tl.get(t.id); if (!set) tl.set(t.id, set = new Set()); if (set.size >= 12) { const o = set.values().next().value; set.delete(o); try { o.end(); } catch {} } set.add(res);
     const hb = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 25000); hb.unref?.(); req.on('close', () => { clearInterval(hb); set.delete(res); if (!set.size) tl.delete(t.id); }); }, T);
   on('GET', '/api/s/:k', ({ p }) => { const s = byKey(p[0]), r = one('SELECT r.*,t.name teacher,t.avatar FROM rooms r JOIN teachers t ON t.id=r.teacher_id WHERE r.id=?', s.room_id); return { name: s.name, no: s.no, room: s.room, subject: r.subject || '', color: r.color || 0, teacher: r.teacher, avatar: r.avatar ? '/avatar/' + r.avatar : null, roomKey: r.key, now: now(),
     posts: all('SELECT id,body,pinned,created,edited FROM posts WHERE room_id=? ORDER BY pinned DESC, id DESC LIMIT 100', s.room_id).map(x => ({ ...x, materials: all('SELECT id,kind,url,name,mime FROM materials WHERE post_id=?', x.id) })),
-    list: all(`SELECT a.id,a.title,a.detail,a.due,a.max,a.late_ok,a.created,tp.name topic,b.id sub,b.status,b.feedback,b.text,b.links,b.at,b.mark FROM assignments a LEFT JOIN topics tp ON tp.id=a.topic_id LEFT JOIN subs b ON b.assignment_id=a.id AND b.student_id=? WHERE a.room_id=? AND (a.assign_all<>0 OR EXISTS(SELECT 1 FROM assignees x WHERE x.assignment_id=a.id AND x.student_id=?)) ORDER BY a.due`, s.id, s.room_id, s.id).map(a => ({ ...a, status: stat(a.sub && a), feedback: ['redo', 'draft'].includes(a.status) ? a.feedback : '', files: a.sub ? all('SELECT id,name,mime FROM files WHERE sub_id=?', a.sub) : [], materials: all('SELECT id,kind,url,name,mime FROM materials WHERE assignment_id=?', a.id) })) }; });
+    list: all(`SELECT a.id,a.title,a.detail,a.due,a.max,a.late_ok,a.created,a.rubric,a.gset_id,a.room_id,a.assign_all,tp.name topic,b.id sub,b.status,b.feedback,b.text,b.links,b.at,b.mark FROM assignments a LEFT JOIN topics tp ON tp.id=a.topic_id LEFT JOIN subs b ON b.assignment_id=a.id AND b.student_id=? WHERE a.room_id=? AND (a.assign_all<>0 OR EXISTS(SELECT 1 FROM assignees x WHERE x.assignment_id=a.id AND x.student_id=?)) ORDER BY a.due`, s.id, s.room_id, s.id).map(a => { let x = a; const gi = a.gset_id ? groupIds(a, s.id) : [s.id];
+      if (gi[0] !== s.id) { const rb = one('SELECT id sub,status,feedback,text,links,at,mark FROM subs WHERE assignment_id=? AND student_id=?', a.id, gi[0]); x = { ...a, sub: rb?.sub ?? null, status: rb?.status ?? null, feedback: rb?.feedback ?? null, text: rb?.text ?? null, links: rb?.links ?? null, at: rb?.at ?? null, mark: rb?.mark ?? null }; }
+      const R = rubOf(a), cm = one(`SELECT count(*) n, sum(by='t' AND seen=0) u FROM comments WHERE assignment_id=? AND student_id=?`, a.id, s.id), gn = a.gset_id && one('SELECT sg.name FROM gmembers m JOIN sgroups sg ON sg.id=m.group_id WHERE m.set_id=? AND m.student_id=?', a.gset_id, s.id);
+      return { ...x, gset_id: undefined, room_id: undefined, assign_all: undefined, rubric: R ? { name: R.name, crit: R.crit.map(c => ({ n: c.n, d: c.d, lv: c.lv.map(l => l.l) })) } : null, group: gn ? { name: gn.name, members: all(`SELECT no,name FROM students WHERE id IN (${gi.join(',')}) ORDER BY no`) } : null, cm: { n: cm.n, u: cm.u || 0 },
+        status: stat(x.sub && x), feedback: ['redo', 'draft'].includes(x.status) ? x.feedback : '', files: x.sub ? all('SELECT id,name,mime FROM files WHERE sub_id=?', x.sub) : [], materials: all('SELECT id,kind,url,name,mime FROM materials WHERE assignment_id=?', a.id) }; }) }; });
   const sA = (s, id) => one('SELECT * FROM assignments a WHERE id=? AND room_id=? AND (assign_all<>0 OR EXISTS(SELECT 1 FROM assignees x WHERE x.assignment_id=a.id AND x.student_id=?))', Number(id), s.room_id, s.id) || bad('ไม่พบงานนี้', 404);
   on('GET', '/api/r/:k', ({ p }) => { const r = one('SELECT * FROM rooms WHERE key=?', p[0]) || bad('ไม่พบห้องนี้ ขอลิงก์ใหม่จากครู', 404); return { room: r.name, open: active(one('SELECT * FROM teachers WHERE id=?', r.teacher_id)), now: now(), list: all('SELECT id,title,due FROM assignments WHERE room_id=? ORDER BY due', r.id) }; });
   on('POST', '/api/r/:k/who', ({ p, b, req, res, ip }) => {
@@ -659,31 +824,34 @@ export function createApp(env = process.env) {
   });
   on('POST', '/api/s/:k/:n/link', ({ p, b }) => tx(() => {
     const s = byKey(p[0]), a = sA(s, p[1]); limit('sl' + s.id, 60, 36e5); const u = str(b.url, 1000, 'ลิงก์'); if (!/^https?:\/\/\S+$/i.test(u) || !URL.canParse(u)) bad('ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://');
-    const id = touch(s, a), L = (one('SELECT links FROM subs WHERE id=?', id).links || '').split('\n').filter(Boolean); if (!L.includes(u)) { if (L.length >= 10) bad('แนบลิงก์ได้ไม่เกิน 10 ลิงก์ต่องาน'); L.push(u); }
-    run('UPDATE subs SET links=? WHERE id=?', L.join('\n'), id); return {};
+    const g = grp(s, a), id = touch(g.rep, a), L = (one('SELECT links FROM subs WHERE id=?', id).links || '').split('\n').filter(Boolean); if (!L.includes(u)) { if (L.length >= 10) bad('แนบลิงก์ได้ไม่เกิน 10 ลิงก์ต่องาน'); L.push(u); }
+    run('UPDATE subs SET links=? WHERE id=?', L.join('\n'), id); mirror(a, g); teamEv(a, g, s); return {};
   }));
-  const turnIn = (s, a, mark) => { const b = openSub(s, a);
-    if (b && !EDIT.includes(b.status)) { if (mark && b.status === 'sent') run('UPDATE subs SET mark=1 WHERE id=?', b.id); return { already: 1 }; }
-    if (!mark && (!b || !hasWork(b))) bad('ยังไม่มีงานที่แนบ เลือกไฟล์ ใส่ลิงก์ หรือพิมพ์คำตอบก่อนนะ');
+  const turnIn = (s0, a, mark) => { const g = grp(s0, a), s = g.rep, b = openSub(s, a);
+    if (b && !EDIT.includes(b.status)) { if (mark && b.status === 'sent') { run('UPDATE subs SET mark=1 WHERE id=?', b.id); mirror(a, g); } return { already: 1 }; }
+    const work = !!b && hasWork(b); if (!mark && !work) bad('ยังไม่มีงานที่แนบ เลือกไฟล์ ใส่ลิงก์ หรือพิมพ์คำตอบก่อนนะ');
     if (!b) run(`INSERT INTO subs(assignment_id,student_id,status,mark,at) VALUES(?,?,'sent',1,?)`, a.id, s.id, now()); else run(`UPDATE subs SET status='sent',at=?,mark=CASE WHEN ? THEN 1 ELSE mark END WHERE id=?`, now(), mark ? 1 : 0, b.id);
-    earnSub(s, a); queueMicrotask(() => { try { notify(a); } catch (e) { console.error(e.message); } }); subEv(s, a, 'turnin'); return {}; };
-  const unsubmit = (s, a, soft) => { const b = one('SELECT * FROM subs WHERE assignment_id=? AND student_id=?', a.id, s.id);
+    const late = now() > a.due; hist(a, s0.id, work ? 'turnin' : 'done', 's' + s0.id, late ? 'late' : null);
+    for (const id of g.ids) earnSub(id === s.id ? s : studentOf(id), a); mirror(a, g); teamEv(a, g, s0);
+    queueMicrotask(() => { try { notify(a); } catch (e) { console.error(e.message); } }); subEv(s0, a, 'turnin');
+    const r = one('SELECT teacher_id,name FROM rooms WHERE id=?', a.room_id); pushTo({ teacher: r.teacher_id }, { title: late ? '📥 มีงานส่ง (ส่งช้า)' : '📥 มีงานส่งใหม่', body: `${s0.no}. ${s0.name} ส่ง “${clip(a.title, 60)}” · ${r.name}`, tag: 'sub' + a.id, url: `/app#/r/${a.room_id}/a/${a.id}` }); return {}; };
+  const unsubmit = (s0, a, soft) => { const g = grp(s0, a), s = g.rep, b = one('SELECT * FROM subs WHERE assignment_id=? AND student_id=?', a.id, s.id);
     if (b?.status === 'graded') bad('ครูตรวจงานนี้แล้ว ถ้าต้องการแก้ให้แจ้งครู'); if (!b || b.status !== 'sent') { if (soft) return {}; bad('งานนี้ยังไม่ได้ส่ง', 409); }
     if (!a.late_ok && now() > a.due) bad('เลยกำหนดส่งแล้ว ยกเลิกการส่งไม่ได้ เพราะจะส่งใหม่ไม่ได้ ถ้าต้องแก้ให้แจ้งครู'); openSub(s, a);
     const empty = !hasWork(b); if (empty) run('DELETE FROM subs WHERE id=?', b.id); else run(`UPDATE subs SET status='draft',mark=0 WHERE id=?`, b.id);
-    unearn(s.id, a.id); subEv(s, a, 'unsubmit'); return { empty }; };
+    for (const id of g.ids) unearn(id, a.id); mirror(a, g); teamEv(a, g, s0); hist(a, s0.id, 'unsubmit', 's' + s0.id); subEv(s0, a, 'unsubmit'); return { empty }; };
   on('POST', '/api/s/:k/:n/done', ({ p }) => tx(() => { const s = byKey(p[0]); limit('sd' + s.id, 60, 36e5); return turnIn(s, sA(s, p[1]), true); }));
   on('POST', '/api/s/:k/:n/turnin', ({ p }) => tx(() => { const s = byKey(p[0]); limit('ti' + s.id, 60, 36e5); return turnIn(s, sA(s, p[1]), false); }));
   on('POST', '/api/s/:k/:n/unsubmit', ({ p }) => tx(() => { const s = byKey(p[0]); limit('us' + s.id, 20, 864e5); return unsubmit(s, sA(s, p[1])); }));
   on('POST', '/api/s/:k/:n/undo', ({ p }) => tx(() => { const s = byKey(p[0]); limit('us' + s.id, 20, 864e5); return unsubmit(s, sA(s, p[1]), true); }));
-  const editSub = (s, a) => { const b = openSub(s, a); if (!b || !EDIT.includes(b.status)) bad(b ? SENT_MSG : 'ยังไม่มีงานที่แนบ', 409); if (b.status === 'redo') run(`UPDATE subs SET status='draft' WHERE id=?`, b.id); return b; };
+  const editSub = (s0, a) => { const g = grp(s0, a), b = openSub(g.rep, a); if (!b || !EDIT.includes(b.status)) bad(b ? SENT_MSG : 'ยังไม่มีงานที่แนบ', 409); if (b.status === 'redo') run(`UPDATE subs SET status='draft' WHERE id=?`, b.id); b.g = g; return b; };
   on('DELETE', '/api/s/:k/:n/file/:n', async ({ p }) => { const s = byKey(p[0]), a = sA(s, p[1]); limit('rf' + s.id, 120, 36e5); let f;
-    tx(() => { const b = editSub(s, a); f = one('SELECT * FROM files WHERE id=? AND sub_id=?', Number(p[2]), b.id) || bad('ไม่พบไฟล์นี้', 404); run('DELETE FROM files WHERE id=?', f.id); });
+    tx(() => { const b = editSub(s, a); f = one('SELECT * FROM files WHERE id=? AND sub_id=?', Number(p[2]), b.id) || bad('ไม่พบไฟล์นี้', 404); run('DELETE FROM files WHERE id=?', f.id); mirror(a, b.g); teamEv(a, b.g, s); });
     if (f.disk) fs.rm(path.join(files, f.disk), { force: true }, () => {});
     if (f.drive_id) { const t = one('SELECT t.* FROM teachers t JOIN rooms r ON r.teacher_id=t.id WHERE r.id=?', a.room_id); if (driveOn(t)) gReq(t, `${cfg.gApi}/drive/v3/files/${encodeURIComponent(f.drive_id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trashed: true }) }).catch(e => console.error('ย้ายไฟล์ลงถังขยะใน Drive ไม่สำเร็จ:', e.message)); }
     return {}; });
   on('POST', '/api/s/:k/:n/unlink', ({ p, b }) => tx(() => { const s = byKey(p[0]), a = sA(s, p[1]); limit('rf' + s.id, 120, 36e5); const sb = editSub(s, a), u = String(b.url || ''), L = (sb.links || '').split('\n').filter(Boolean);
-    if (!L.includes(u)) bad('ไม่พบลิงก์นี้', 404); run('UPDATE subs SET links=? WHERE id=?', L.filter(x => x !== u).join('\n'), sb.id); return {}; }));
+    if (!L.includes(u)) bad('ไม่พบลิงก์นี้', 404); run('UPDATE subs SET links=? WHERE id=?', L.filter(x => x !== u).join('\n'), sb.id); mirror(a, sb.g); teamEv(a, sb.g, s); return {}; }));
   // นักเรียนเข้าด้วยรหัสประจำตัว: หาว่าอยู่ห้องไหนบ้าง (ห้องของครูทุกคน)
   const classRow = k => one(`SELECT s.id,s.key,s.name,s.no,s.room_id,s.pet,r.game_on,r.mood_on,r.name room,r.subject,r.color,t.name teacher,t.avatar,coalesce(t.school,'') school FROM students s JOIN rooms r ON r.id=s.room_id JOIN teachers t ON t.id=r.teacher_id WHERE s.key=? AND r.archived=0 AND t.suspended=0 AND t.paid_until>=?`, k, today());
   const classOut = c => { const l = mine({ id: c.id, room_id: c.room_id }), pend = l.filter(a => !a.status || a.status === 'redo'), next = pend.filter(a => a.due >= now())[0];
@@ -745,7 +913,8 @@ export function createApp(env = process.env) {
   const createPost = (t, b, copyMats) => tx(() => {
     const rooms = [...new Set((Array.isArray(b.rooms) ? b.rooms : []).map(Number))].map(id => myRoom(t, id)); if (!rooms.length) bad('เลือกห้องอย่างน้อย 1 ห้อง'); if (rooms.length > 30) bad('เลือกได้ไม่เกิน 30 ห้อง');
     const body = str(b.body, 5000, 'ข้อความ'), mats = matIn(t, b.materials), ids = [];
-    rooms.forEach((r, n) => { const id = Number(run('INSERT INTO posts(room_id,body,pinned,created) VALUES(?,?,?,?)', r.id, body, b.pinned ? 1 : 0, now()).lastInsertRowid); attach(t, id, mats, copyMats || n > 0, 'post_id'); if (b.announce) queuePost(r, one('SELECT * FROM posts WHERE id=?', id)); ids.push(id); });
+    rooms.forEach((r, n) => { const id = Number(run('INSERT INTO posts(room_id,body,pinned,created) VALUES(?,?,?,?)', r.id, body, b.pinned ? 1 : 0, now()).lastInsertRowid); attach(t, id, mats, copyMats || n > 0, 'post_id'); if (b.announce) queuePost(r, one('SELECT * FROM posts WHERE id=?', id)); ids.push(id);
+      const st_ = roomSt(r.id); queueMicrotask(() => spub(st_, { t: 'post', id })); pushTo({ students: st_ }, { title: `📢 ประกาศใหม่ · ${r.subject || r.name}`, body: clip(body, 120), tag: 'p' + r.id, url: '/s' }); });
     return { id: ids[0], ids };
   });
   const myPost = (t, id) => one('SELECT p.* FROM posts p JOIN rooms r ON r.id=p.room_id WHERE p.id=? AND r.teacher_id=?', Number(id), t.id) || bad('ไม่พบโพสต์', 404);
@@ -753,9 +922,9 @@ export function createApp(env = process.env) {
   on('PATCH', '/api/posts/:n', ({ t, p, b }) => tx(() => { const x = myPost(t, p[0]);
     if ('pinned' in b && Object.keys(b).length === 1) { run('UPDATE posts SET pinned=? WHERE id=?', b.pinned ? 1 : 0, x.id); return {}; }
     const mats = matIn(t, b.materials), keep = new Set(mats.filter(m => m.id).map(m => m.id));
-    run('UPDATE posts SET body=?,pinned=?,edited=? WHERE id=?', str(b.body, 5000, 'ข้อความ'), b.pinned ? 1 : 0, now(), x.id);
+    run('UPDATE posts SET body=?,pinned=?,edited=? WHERE id=?', str(b.body, 5000, 'ข้อความ'), b.pinned ? 1 : 0, now(), x.id); queueMicrotask(() => spub(roomSt(x.room_id), { t: 'post', id: x.id, edit: 1 }));
     const gone = all('SELECT id,disk FROM materials WHERE post_id=?', x.id).filter(m => !keep.has(m.id)); for (const m of gone) run('DELETE FROM materials WHERE id=?', m.id); rm(gone); attach(t, x.id, mats, false, 'post_id'); return {}; }), W);
-  on('DELETE', '/api/posts/:n', ({ t, p }) => { const x = myPost(t, p[0]), f = all('SELECT disk FROM materials WHERE post_id=? AND disk IS NOT NULL', x.id); run('DELETE FROM posts WHERE id=?', x.id); rm(f); return {}; }, T);
+  on('DELETE', '/api/posts/:n', ({ t, p }) => { const x = myPost(t, p[0]), f = all('SELECT disk FROM materials WHERE post_id=? AND disk IS NOT NULL', x.id); run('DELETE FROM posts WHERE id=?', x.id); rm(f); spub(roomSt(x.room_id), { t: 'post', id: x.id, del: 1 }); return {}; }, T);
   // คลังของครู: โพสต์และงานจากทุกห้อง เพื่อนำมาโพสต์ซ้ำ
   on('GET', '/api/library', ({ t }) => ({
     posts: all('SELECT p.id,p.body,p.created,r.id room_id,r.name room,(SELECT count(*) FROM materials WHERE post_id=p.id) files FROM posts p JOIN rooms r ON r.id=p.room_id WHERE r.teacher_id=? ORDER BY p.id DESC LIMIT 200', t.id),
@@ -797,16 +966,16 @@ export function createApp(env = process.env) {
     if (t.g_refresh) { try { await fetch(cfg.gRevoke + '?token=' + encodeURIComponent(dec(t.g_refresh)), { method: 'POST', signal: AbortSignal.timeout(10000) }); } catch {} }
     for (const r of all('SELECT group_id FROM rooms WHERE teacher_id=? AND group_id IS NOT NULL', t.id)) line(`${cfg.api}/v2/bot/group/${r.group_id}/leave`, {}).catch(() => {});
     run('DELETE FROM teachers WHERE id=?', t.id); rm(f); res.setHeader('set-cookie', setCookie('sid', '', 0)); return {}; }, T);
-  on('POST', '/api/s/:k/:n/text', ({ p, b }) => tx(() => { const s = byKey(p[0]); limit('st' + s.id, 60, 36e5); const r = !!b.replace; touch(s, sA(s, p[1]), r && !String(b.text ?? '').trim() ? '' : str(b.text, 5000, 'ข้อความ'), r); return {}; }));
-  on('POST', '/api/s/:k/:n/file', async ({ p, req, url }) => { const s = byKey(p[0]), a = sA(s, p[1]); limit('sf' + s.id, 100, 36e5); await store(req, s, a, str(url.searchParams.get('name'), 120, 'ชื่อไฟล์'), req.headers['content-type'] || 'application/octet-stream'); return {}; }, { raw: 1 });
+  on('POST', '/api/s/:k/:n/text', ({ p, b }) => tx(() => { const s = byKey(p[0]); limit('st' + s.id, 60, 36e5); const r = !!b.replace, a = sA(s, p[1]), g = grp(s, a); touch(g.rep, a, r && !String(b.text ?? '').trim() ? '' : str(b.text, 5000, 'ข้อความ'), r); mirror(a, g); teamEv(a, g, s); return {}; }));
+  on('POST', '/api/s/:k/:n/file', async ({ p, req, url }) => { const s = byKey(p[0]), a = sA(s, p[1]); limit('sf' + s.id, 100, 36e5); const g = grp(s, a); await store(req, g.rep, a, str(url.searchParams.get('name'), 120, 'ชื่อไฟล์'), req.headers['content-type'] || 'application/octet-stream'); tx(() => mirror(a, g)); teamEv(a, g, s); return {}; }, { raw: 1 });
   on('GET', '/m/:n', ({ p, req, res, url }) => {
     const f = one('SELECT m.*,r.id room_id,coalesce(a.assign_all,1) assign_all,m.teacher_id FROM materials m LEFT JOIN assignments a ON a.id=m.assignment_id LEFT JOIN posts po ON po.id=m.post_id LEFT JOIN rooms r ON r.id=coalesce(a.room_id,po.room_id) WHERE m.id=? AND (m.disk IS NOT NULL OR m.drive_id IS NOT NULL)', Number(p[0])), k = url.searchParams.get('k'), st = k && one('SELECT * FROM students WHERE key=?', k);
     if (!f || !(getT(req)?.id === f.teacher_id || (st && f.room_id && st.room_id === f.room_id && (f.assign_all !== 0 || one('SELECT 1 FROM assignees WHERE assignment_id=? AND student_id=?', f.assignment_id, st.id))))) bad('ไม่พบไฟล์', 404);
     return f.drive_id ? gSend(res, one('SELECT * FROM teachers WHERE id=?', f.teacher_id), f) : send(res, f);
   });
   on('GET', '/file/:n', ({ p, req, res, url }) => {
-    const f = one('SELECT f.*,b.student_id,r.teacher_id FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id JOIN rooms r ON r.id=a.room_id WHERE f.id=?', Number(p[0])), k = url.searchParams.get('k');
-    if (!f || !(getT(req)?.id === f.teacher_id || (k && one('SELECT id FROM students WHERE key=?', k)?.id === f.student_id))) bad('ไม่พบไฟล์', 404);
+    const f = one('SELECT f.*,b.student_id,b.assignment_id,r.teacher_id FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id JOIN rooms r ON r.id=a.room_id WHERE f.id=?', Number(p[0])), k = url.searchParams.get('k'), ks = k && one('SELECT id FROM students WHERE key=?', k)?.id;
+    if (!f || !(getT(req)?.id === f.teacher_id || (ks && (ks === f.student_id || groupIds(one('SELECT * FROM assignments WHERE id=?', f.assignment_id), ks).includes(f.student_id))))) bad('ไม่พบไฟล์', 404);
     return f.drive_id ? gSend(res, one('SELECT * FROM teachers WHERE id=?', f.teacher_id), f) : send(res, f);
   });
   function send(res, f) { const inline = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'].includes(f.mime), st = fs.createReadStream(path.join(files, f.disk));
@@ -1112,7 +1281,7 @@ export function createApp(env = process.env) {
     res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer'); res.setHeader('x-frame-options', 'DENY');
     res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; frame-src 'self' https://www.youtube-nocookie.com https://docs.google.com https://drive.google.com https://www.canva.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
     try {
-      if (P === '/healthz') return res.end('ok');
+      if (P === '/healthz') { try { one('SELECT 1 x'); return res.end('ok'); } catch { res.writeHead(503); return res.end('db error'); } }
       if (P === '/webhook' && req.method === 'POST') {
         const raw = await readBody(req, 2 * MB), sig = req.headers['x-line-signature'] || '';
         if (!cfg.secret || !same(crypto.createHmac('sha256', cfg.secret).update(raw).digest('base64'), sig)) { res.writeHead(401); return res.end(); }
@@ -1136,7 +1305,7 @@ export function createApp(env = process.env) {
     } catch (e) { if (!(e instanceof Err)) console.error(e); if (res.headersSent) return res.end(); res.writeHead(e.code >= 400 && e.code < 600 ? e.code : 500, { 'content-type': 'application/json; charset=utf-8', connection: 'close' }); res.end(JSON.stringify({ error: e instanceof Err ? e.message : 'ระบบขัดข้อง ลองใหม่อีกครั้ง' })); }
   });
   const owner = async () => { if (!env.OWNER_EMAIL || !env.OWNER_PASSWORD) return; if (env.OWNER_PASSWORD.length < 8) throw new Error('OWNER_PASSWORD ต้องยาวอย่างน้อย 8 ตัว'); const e = env.OWNER_EMAIL.trim().toLowerCase(); if (!one('SELECT 1 FROM teachers WHERE owner=1 AND email=?', e)) run(`INSERT INTO teachers(email,name,pw,owner,paid_until,created) VALUES(?,'เจ้าของระบบ',?,1,'2099-12-31',?)`, e, await hash(env.OWNER_PASSWORD), now()); };
-  return { server, db, cfg, clock, tick, idle, owner, now, addDay, today };
+  return { server, db, cfg, clock, tick, idle, owner, now, addDay, today, jobs: () => { jobT = 0; return jobs(); } };
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
