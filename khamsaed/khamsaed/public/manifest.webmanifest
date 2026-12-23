@@ -1,0 +1,2 @@
+{"name":"น้องคำแสด ผู้ช่วยครูตามงาน","short_name":"คำแสด","description":"สั่งงาน รับงาน และทวงงานในกลุ่ม LINE ของห้อง","lang":"th","start_url":"/app","scope":"/","display":"standalone","orientation":"any","background_color":"#f6fbff","theme_color":"#0ea5e9",
+"icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"/icon-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
