@@ -15,7 +15,9 @@ const gfake = http.createServer(async (q, s) => { const a = []; for await (const
   if (q.method === 'POST' && u.pathname === '/drive/v3/files') { const m = JSON.parse(body); const id = 'F' + ++G.n; G.folders.push({ id, ...m }); return J({ id }); }
   if (q.method === 'POST' && u.pathname === '/upload/drive/v3/files') { if (G.upFail) return J({ error: 'x' }, 500); const m = JSON.parse(body), n = ++G.n; G.uploads.push({ n, ...m, mime: q.headers['x-upload-content-type'] }); s.writeHead(200, { location: `${GURL}/session/${n}` }); return s.end(); }
   if (q.method === 'PUT' && u.pathname.startsWith('/session/')) { const id = 'D' + u.pathname.split('/')[2]; G.files.set(id, body); return J({ id, webViewLink: 'https://drive.google.com/file/d/' + id }); }
-  const m = u.pathname.match(/^\/drive\/v3\/files\/(\w+)$/); if (m && u.searchParams.get('alt') === 'media') { if (!G.files.has(m[1])) return J({}, 404); s.writeHead(200, { 'content-type': 'application/octet-stream' }); return s.end(G.files.get(m[1])); }
+  if (u.pathname.startsWith('/thumbimg/')) { G.thumbs = (G.thumbs || 0) + 1; s.writeHead(200, { 'content-type': 'image/jpeg' }); return s.end('JPEGTHUMB'); }
+  const m = u.pathname.match(/^\/drive\/v3\/files\/(\w+)$/); if (m && u.searchParams.get('fields') === 'thumbnailLink') return J({ thumbnailLink: `${GURL}/thumbimg/${m[1]}=s220` });
+  if (m && u.searchParams.get('alt') === 'media') { if (!G.files.has(m[1])) return J({}, 404); s.writeHead(200, { 'content-type': 'application/octet-stream' }); return s.end(G.files.get(m[1])); }
   J({}, 404); });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks')); const L = await ls(fake), GURL = await ls(gfake);
 const app = createApp({ PREVIEW_ALLOW_PRIVATE: '1', DATA_DIR: dir, LINE_API: L, LINE_DATA_API: L, LINE_CHANNEL_SECRET: 'sec', LINE_CHANNEL_ACCESS_TOKEN: 'tok', SIGNUP_CODE: 'INV', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'csec', GOOGLE_AUTH_URL: GURL + '/auth', GOOGLE_TOKEN_URL: GURL + '/token', GOOGLE_API: GURL, GOOGLE_REVOKE_URL: GURL + '/revoke', OWNER_EMAIL: 'own@x.co', OWNER_PASSWORD: 'ownerpass1', PUSH_ALLOW_ANY: '1' });
@@ -265,7 +267,10 @@ test('Google Drive: เชื่อมบัญชี งานลงไดร�
   const sk = data.students[2].key; assert.equal((await client()('POST', `/api/s/${sk}/${a1}/unsubmit`)).s, 200); const up = await fetch(`${B}/api/s/${sk}/${a1}/file?name=${encodeURIComponent('รายงาน.pdf')}`, { method: 'POST', body: 'DRIVEPDF', headers: { 'content-type': 'application/pdf' } }); assert.equal(up.status, 200);
   await client()('POST', `/api/s/${sk}/${a1}/turnin`); const u1 = G.uploads.at(-1); assert.match(u1.name, /^3 .* - รายงาน\.pdf$/); const af = G.folders.find(f => f.id === u1.parents[0]); assert.match(af.name, new RegExp('#' + a1)); const rf = G.folders.find(f => f.id === af.parents[0]); assert.equal(rf.name, 'ม.2/1'.replace('/', '-')); assert.equal(G.folders.find(f => f.id === rf.parents[0]).name, 'น้องคำแสด');
   await load(); const df = data.files.find(f => f.drive_link); assert.ok(df); assert.equal((await t1('GET', '/file/' + df.id)).j, 'DRIVEPDF'); assert.equal((await client()('GET', `/file/${df.id}?k=${sk}`)).j, 'DRIVEPDF'); assert.equal((await t2('GET', '/file/' + df.id)).s, 404);
-  assert.ok(data.assignments.find(a => a.id === a1).folder, 'มีลิงก์โฟลเดอร์งาน');
+  assert.ok(data.assignments.find(a => a.id === a1).folder, 'มีลิงก์โฟลเดอร์งาน'); assert.equal(df.d, 1, 'บอกว่าไฟล์อยู่ใน Drive');
+  const th1 = await fetch(`${B}/thumb/${df.id}`, { headers: { cookie: t1.ck() } }); assert.equal(th1.status, 200); assert.equal(th1.headers.get('content-type'), 'image/jpeg'); assert.equal(await th1.text(), 'JPEGTHUMB');
+  await fetch(`${B}/thumb/${df.id}`, { headers: { cookie: t1.ck() } }); assert.equal(G.thumbs, 1, 'ภาพตัวอย่างเก็บแคชไว้ ไม่ดึงซ้ำ'); assert.equal((await fetch(`${B}/thumb/${df.id}?k=${sk}`)).status, 200, 'นักเรียนเจ้าของงานดูได้');
+  assert.equal((await t2('GET', '/thumb/' + df.id)).s, 404, 'ครูคนอื่นดูไม่ได้'); assert.equal((await fetch(`${B}/thumb/${df.id}`)).status, 404);
   const mat = await fetch(`${B}/api/materials?name=ใบงาน.pdf`, { method: 'POST', body: 'MATD', headers: { 'content-type': 'application/pdf', cookie: t1.ck() } }).then(r => r.json()); assert.ok(mat.drive);
   const aid = (await t1('POST', '/api/assignments', { rooms: [room], title: 'มีสื่อในไดรฟ์', due: due(4), max: 5, announce: false, materials: [{ id: mat.id }] })).j.id; await load(); const m = data.assignments.find(a => a.id === aid).materials[0]; assert.ok(m.drive_link); assert.equal((await client()('GET', `/m/${m.id}?k=${k1}`)).j, 'MATD');
   await client()('POST', `/api/s/${sk}/${a1}/unsubmit`); G.upFail = 1; const before = fs.readdirSync(dir + '/files').length; assert.equal((await fetch(`${B}/api/s/${sk}/${a1}/file?name=b.pdf`, { method: 'POST', body: 'LOCAL', headers: { 'content-type': 'application/pdf' } })).status, 200, 'ไดรฟ์ล่ม นักเรียนยังส่งได้'); G.upFail = 0; assert.equal(fs.readdirSync(dir + '/files').length, before + 1); await client()('POST', `/api/s/${sk}/${a1}/turnin`);
@@ -521,6 +526,45 @@ test('เช็กชื่อด้วย QR ที่หมุน', async () =
   const q = (await t1('POST', `/api/rooms/${room}/qr`)).j.id, u = (await t1('GET', '/api/qr/' + q)).j.url.split('/'), s = client(), body = { id: q, tok: u.at(-1) };
   assert.equal((await s('POST', '/api/checkin', body)).s, 400); await s('POST', `/api/r/${data.key}/who`, { code: '1001' }); assert.equal((await s('POST', '/api/checkin', body)).j.name, 'ต้นกล้า ใจดีมาก'); app.clock.skew += 40000; assert.equal((await s('POST', '/api/checkin', body)).s, 400);
   assert.equal((await t1('GET', `/api/rooms/${room}/attendance/${app.today()}`)).j[data.students[0].id], 'p');
+});
+test('สมุดคะแนนรวมทั้งเทอม: หมวดถ่วงน้ำหนัก คอลัมน์สอบ ใส่คะแนนในช่อง', async () => {
+  await load(); const [s1, s2] = data.students, c = client();
+  const aid = (await t1('POST', '/api/assignments', { rooms: [room], title: 'ใบงานสมุดคะแนน', due: due(2), max: 10, announce: false })).j.id;
+  assert.equal((await t1('PUT', `/api/rooms/${room}/gb`, { cats: [{ id: 'k', name: 'เก็บ', w: 120 }] })).s, 400);
+  assert.equal((await t1('PUT', `/api/rooms/${room}/gb`, { cats: [{ name: 'ก', w: 10, src: 'att' }, { name: 'ข', w: 10, src: 'att' }] })).s, 400, 'คะแนนเข้าเรียนได้หมวดเดียว');
+  const gb = (await t1('PUT', `/api/rooms/${room}/gb`, { cats: [{ id: 'k', name: 'คะแนนเก็บ', w: 60 }, { id: 'f', name: 'ปลายภาค', w: 30 }, { id: 'at', name: 'เข้าเรียน', w: 10, src: 'att' }], map: { ['a' + aid]: 'k', a999999: 'k', ['a' + a1]: 'nope' }, zero: true })).j;
+  assert.deepEqual(Object.keys(gb.map), ['a' + aid], 'ไม่รับงานของห้องอื่นหรือหมวดที่ไม่มี'); assert.equal(gb.cats[2].src, 'att'); assert.equal((await t2('PUT', `/api/rooms/${room}/gb`, { cats: [] })).s, 404);
+  assert.equal((await t1('POST', `/api/rooms/${room}/gcols`, { name: 'สอบปลายภาค', max: 0 })).s, 400); assert.equal((await t1('POST', `/api/rooms/${room}/gcols`, { name: 'x', max: 10, cat: 'at' })).s, 400, 'คอลัมน์ใส่ในหมวดเข้าเรียนไม่ได้');
+  const col = (await t1('POST', `/api/rooms/${room}/gcols`, { name: 'สอบปลายภาค', max: 40, cat: 'f' })).j; assert.equal(col.cat, 'f');
+  assert.equal((await t1('PUT', `/api/rooms/${room}/gscore`, { col: col.id, student: s1.id, score: 41 })).s, 400);
+  assert.equal((await t1('PUT', `/api/rooms/${room}/gscore`, { col: col.id, student: s1.id, score: 30 })).j.score, 30); await t1('PUT', `/api/rooms/${room}/gscore`, { col: col.id, student: s2.id, score: 20 });
+  assert.equal((await t1('PATCH', `/api/gcols/${col.id}`, { max: 25 })).s, 400, 'ลดคะแนนเต็มต่ำกว่าคะแนนที่มีไม่ได้'); assert.equal((await t2('PUT', `/api/rooms/${room}/gscore`, { col: col.id, student: s1.id, score: 1 })).s, 404);
+  // คะแนนงานจากสมุดคะแนน: ไม่ล้างความเห็นเดิม
+  await c('POST', `/api/s/${s1.key}/${aid}/text`, { text: 'คำตอบ' }); await c('POST', `/api/s/${s1.key}/${aid}/turnin`);
+  await t1('POST', `/api/assignments/${aid}/grade`, { student: s1.id, status: 'redo', feedback: 'แก้ข้อ 2' });
+  assert.equal((await t1('PUT', `/api/rooms/${room}/gscore`, { a: aid, student: s1.id, score: 11 })).s, 400);
+  assert.equal((await t1('PUT', `/api/rooms/${room}/gscore`, { a: aid, student: s1.id, score: 8 })).j.score, 8);
+  await load(); let b = data.subs.find(x => x.a === aid && x.s === s1.id); assert.equal(b.status, 'graded'); assert.equal(b.score, 8); assert.equal(b.feedback, 'แก้ข้อ 2', 'ความเห็นเดิมยังอยู่'); assert.equal(b.text, 'คำตอบ');
+  await t1('PUT', `/api/rooms/${room}/gscore`, { a: aid, student: s2.id, score: 6 }); await load(); assert.equal(data.subs.find(x => x.a === aid && x.s === s2.id).status, 'graded', 'ให้คะแนนงานบนกระดาษได้');
+  await t1('PUT', `/api/rooms/${room}/gscore`, { a: aid, student: s2.id, score: '' }); await load(); assert.ok(!data.subs.find(x => x.a === aid && x.s === s2.id), 'ล้างคะแนนงานที่ไม่ได้ส่งในระบบ = ลบออก');
+  await t1('PUT', `/api/rooms/${room}/gscore`, { a: aid, student: s1.id, score: null }); await load(); b = data.subs.find(x => x.a === aid && x.s === s1.id); assert.equal(b.status, 'sent', 'งานที่ส่งมาแล้วกลับเป็นรอตรวจ'); assert.equal(b.text, 'คำตอบ');
+  assert.equal(data.gb.cats.length, 3); assert.equal(data.gcols.length, 1); assert.ok(data.gscores.some(([cc, ss, v]) => cc === col.id && ss === s1.id && v === 30)); assert.equal(typeof data.attsum, 'object');
+  // ลบหมวด → คอลัมน์ที่อยู่หมวดนั้นกลับเป็นค่าเริ่มต้น
+  await t1('PUT', `/api/rooms/${room}/gb`, { cats: [{ id: 'k', name: 'คะแนนเก็บ', w: 100 }], map: {}, zero: false }); await load(); assert.equal(data.gcols[0].cat, null); assert.equal(data.gb.zero, 0);
+  await t1('DELETE', `/api/gcols/${col.id}`); await load(); assert.equal(data.gcols.length, 0); assert.equal(data.gscores.length, 0);
+  await t1('PUT', `/api/rooms/${room}/gb`, { cats: [] }); await t1('DELETE', '/api/assignments/' + aid);
+});
+test('วิดีโอเปิดดูในเว็บได้ และเลื่อนดูได้ (Range)', async () => {
+  await load(); const s = data.students[0], c = client(), aid = (await t1('POST', '/api/assignments', { rooms: [room], title: 'คลิปนำเสนอ', due: due(2), max: 5, announce: false })).j.id;
+  const vid = Buffer.from('0123456789ABCDEFGHIJ'); assert.equal((await fetch(`${B}/api/s/${s.key}/${aid}/file?name=clip.mp4`, { method: 'POST', body: vid, headers: { 'content-type': 'video/mp4' } })).status, 200); await c('POST', `/api/s/${s.key}/${aid}/turnin`);
+  await load(); const f = data.files.find(x => x.name === 'clip.mp4'); assert.equal(f.d, 0);
+  let r = await fetch(`${B}/file/${f.id}`, { headers: { cookie: t1.ck() } }); assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'video/mp4'); assert.match(r.headers.get('content-disposition'), /^inline/); assert.equal(r.headers.get('accept-ranges'), 'bytes');
+  r = await fetch(`${B}/file/${f.id}`, { headers: { cookie: t1.ck(), range: 'bytes=5-9' } }); assert.equal(r.status, 206); assert.equal(r.headers.get('content-range'), 'bytes 5-9/20'); assert.equal(await r.text(), '56789');
+  r = await fetch(`${B}/file/${f.id}`, { headers: { cookie: t1.ck(), range: 'bytes=-4' } }); assert.equal(await r.text(), 'GHIJ');
+  r = await fetch(`${B}/file/${f.id}`, { headers: { cookie: t1.ck(), range: 'bytes=50-' } }); assert.equal(r.status, 416);
+  r = await fetch(`${B}/file/${f.id}?k=${s.key}`, { headers: { range: 'bytes=0-1' } }); assert.equal(r.status, 206);
+  assert.equal((await fetch(`${B}/thumb/${f.id}`, { headers: { cookie: t1.ck() } })).status, 404, 'ไฟล์ในเครื่องไม่มีภาพจาก Drive');
+  await t1('DELETE', '/api/assignments/' + aid);
 });
 test('ส่งออกคะแนน กันสูตรแฝง', async () => { const c = (await t1('GET', `/api/rooms/${room}/export.csv`)).j; assert.match(c, /"1","1001","ต้นกล้า ใจดีมาก"/); assert.match(c, /"'=SUM/); });
 test('หมดอายุแล้วแก้ไม่ได้ เจ้าของต่ออายุได้', async () => {

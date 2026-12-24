@@ -41,7 +41,7 @@ const stats = a => { const t = tgt(a), c = { all: t.length, sent: 0, wait: 0, do
 const late = a => now() > a.due;
 
 // ---------- โครงหน้า ----------
-const top = crumb => `<header class="top"><div class="w"><a class="brand" href="#/"><img src="/icon-192.png" alt="">${crumb ? '' : '<span class="hide-s">น้องคำแสด</span>'}</a>${crumb ? `<span class="crumb">${crumb}</span>` : `<nav class="mainnav" aria-label="เมนูหลัก"><a href="#/" ${!location.hash.match(/^#\/(dash|account|admin)/) ? 'aria-current="page"' : ''}>${ic('home')}<span>ห้องเรียน</span></a><a href="#/dash" ${location.hash.startsWith('#/dash') ? 'aria-current="page"' : ''}>${ic('chart')}<span>แดชบอร์ด</span></a></nav>`}<span style="margin-right:auto"></span><span class="livep" role="status" title="งานที่นักเรียนส่งจะขึ้นเองทันที ไม่ต้องรีเฟรช"><i aria-hidden="true"></i><span class="hide-s">อัปเดตสด</span></span><button class="icon ghost bellt" data-do="pushT" aria-pressed="false" aria-label="การแจ้งเตือน">${ic('bell')}</button><button class="icon ghost lang" data-do="lang" aria-label="Language">${ic('globe')}<span>${(window.LANG || 'th') === 'th' ? 'EN' : 'TH'}</span></button>${me.owner ? `<a class="btn ghost" href="#/admin">${ic('shield')}<span class="hide-s">ผู้ดูแลระบบ</span></a>` : ''}<button class="icon ghost helpb" data-do="help" aria-label="วิธีใช้" title="วิธีใช้">?</button><button class="avb" data-do="menu" aria-label="บัญชีของฉัน">${avatar(me, 38)}</button></div></header>${me.drive && !me.drive.ok ? `<div class="w"><div class="soft row sp" style="margin-top:14px;border-color:#ffd59a;background:#fff8ec"><span>การเชื่อม Google Drive หลุด งานใหม่จะเก็บในระบบชั่วคราวจนกว่าจะเชื่อมใหม่</span><button class="sky" data-do="gconnect">${ic('gdrive')}เชื่อมใหม่</button></div></div>` : ''}${me.active ? '' : '<div class="w"><p class="soft no" style="margin-top:14px">หมดอายุการใช้งาน ยังดูและดาวน์โหลดข้อมูลได้ แต่สั่งงานและทวงไม่ได้จนกว่าจะต่ออายุ ติดต่อผู้ดูแลระบบ</p></div>'}`;
+const top = crumb => `<header class="top"><div class="w"><a class="brand" href="#/"><img src="/icon-192.png" alt="">${crumb ? '' : '<span class="hide-s">น้องคำแสด</span>'}</a>${crumb ? `<span class="crumb">${crumb}</span>` : `<nav class="mainnav" aria-label="เมนูหลัก"><a href="#/" ${!location.hash.match(/^#\/(dash|account|admin)/) ? 'aria-current="page"' : ''}>${ic('home')}<span>ห้องเรียน</span></a><a href="#/dash" ${location.hash.startsWith('#/dash') ? 'aria-current="page"' : ''}>${ic('chart')}<span>แดชบอร์ด</span></a></nav>`}<span style="margin-right:auto"></span><span class="livep" role="status" title="งานที่นักเรียนส่งจะขึ้นเองทันที ไม่ต้องรีเฟรช"><i aria-hidden="true"></i><span class="hide-s">อัปเดตสด</span></span><button class="icon ghost bellt" data-do="pushT" aria-pressed="false" aria-label="การแจ้งเตือน">${ic('bell')}</button><button class="icon ghost lang" data-do="lang" aria-label="Language">${ic('globe')}<span>${(window.LANG || 'th') === 'th' ? 'EN' : 'TH'}</span></button>${me.owner ? `<a class="btn ghost" href="#/admin">${ic('shield')}<span class="hide-s">ผู้ดูแลระบบ</span></a>` : ''}<button class="icon ghost helpb" data-do="help" aria-label="วิธีใช้" title="วิธีใช้">?</button><button class="avb" data-do="menu" aria-label="บัญชีของฉัน">${avatar(me, 38)}</button></div></header>${bnav()}${me.drive && !me.drive.ok ? `<div class="w"><div class="soft row sp" style="margin-top:14px;border-color:#ffd59a;background:#fff8ec"><span>การเชื่อม Google Drive หลุด งานใหม่จะเก็บในระบบชั่วคราวจนกว่าจะเชื่อมใหม่</span><button class="sky" data-do="gconnect">${ic('gdrive')}เชื่อมใหม่</button></div></div>` : ''}${me.active ? '' : '<div class="w"><p class="soft no" style="margin-top:14px">หมดอายุการใช้งาน ยังดูและดาวน์โหลดข้อมูลได้ แต่สั่งงานและทวงไม่ได้จนกว่าจะต่ออายุ ติดต่อผู้ดูแลระบบ</p></div>'}`;
 const cctx = () => ({ A, api, esc, toast, th, ic, R, head: () => st + top(esc(R.name)) + roomTabs() });
 const roomTabs = () => { const t = [['', 'งาน'], ['posts', 'ประกาศ'], ['works', 'ผลงาน'], ['vr', 'ห้องเรียนเสมือน'], ['world', 'โลก 3D'], ['boost', 'แรงจูงใจ'], ['people', 'นักเรียน'], ['grades', 'คะแนน'], ['att', 'เช็กชื่อ'], ['set', 'ตั้งค่า']]; return `<nav class="tabs w" aria-label="เมนูห้อง">${t.map(([k, n]) => `<a href="#/r/${R.id}${k ? '/' + k : ''}" ${(route.tab || '') === k ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`; };
 const st = `<style>
@@ -253,12 +253,7 @@ function people() {
   if ($('#ek')) Kham.mount($('#ek'), { size: 110, mood: 'think', base: 'think', rest: false });
   Kham.tips = [['ดาวน์โหลดแบบฟอร์ม Excel ในหน้าต่างนำเข้า แล้วกรอกตามนั้นได้เลย', 'happy'], ['ถ้ารหัสซ้ำกับคนเดิม หนูจะอัปเดตให้ ไม่เพิ่มซ้ำ', 'think']];
 }
-function grades() {
-  const as = [...R.assignments].reverse();
-  A.innerHTML = st + top(esc(R.name)) + roomTabs() + `<main class="w" style="padding:20px 0 120px"><div class="row sp"><h2>สมุดคะแนน</h2><a class="btn go" href="/api/rooms/${R.id}/export.csv">${ic('excel')}ดาวน์โหลดเปิดใน Excel</a></div>
-  <div class="tbl scroll" style="margin-top:16px" tabindex="0"><table><thead><tr><th>เลขที่</th><th>ชื่อ</th>${as.map(a => `<th title="${esc(a.title)}">${esc(a.title.slice(0, 16))}<br><small>เต็ม ${a.max}</small></th>`).join('')}<th>รวม</th></tr></thead><tbody>${R.students.map(s => `<tr><td>${s.no}</td><td>${esc(s.name)}</td>${as.map(a => { if (a.who && !a.who.includes(s.id)) return '<td class="mut">–</td>'; const b = sub(a, s); return `<td>${!b ? '<span class="no">ค้าง</span>' : b.status === 'graded' ? b.score : b.status === 'redo' ? '<span class="chip c-amb">ให้แก้</span>' : '<span class="chip c-sky">รอตรวจ</span>'}</td>`; }).join('')}<td><b>${R.subs.filter(b => b.s === s.id && b.status === 'graded').reduce((x, b) => x + b.score, 0)}</b></td></tr>`).join('')}</tbody></table></div></main>`;
-  Kham.tips = [['กดดาวน์โหลดเพื่อเปิดคะแนนใน Excel ได้ทันที', 'happy']];
-}
+function grades() { GB.page(); }
 function attendance() { const L = { p: ['มา', 'c-ok'], l: ['สาย', 'c-amb'], s: ['ลา', 'c-sky'], a: ['ขาด', 'c-red'] };
   A.innerHTML = st + top(esc(R.name)) + roomTabs() + `<main class="w" style="padding:20px 0 120px"><div class="row sp"><h2>เช็กชื่อ</h2><div class="row"><input type="date" id="adate" value="${date}" style="width:auto" aria-label="วันที่"><button class="sky" data-do="qr">${ic('qr')}เปิด QR ให้สแกน</button></div></div>
   <div class="row" style="margin:14px 0"><button data-do="allp">ที่เหลือมาครบ</button>${Object.entries(L).map(([k, [v, c]]) => `<span class="chip ${c}">${v} ${Object.values(att).filter(x => x === k).length}</span>`).join('')}</div>
@@ -379,12 +374,12 @@ const fileCard = f => { const x = (f.name.split('.').pop() || '').toLowerCase(),
 const PV = new Map(); const pv = u => { if (!PV.has(u)) PV.set(u, api('GET', '/preview?u=' + encodeURIComponent(u)).catch(() => null)); return PV.get(u); };
 let hyObs; const hydrate = () => { hyObs?.disconnect(); hyObs = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; hyObs.unobserve(e.target); const el = e.target, u = el.dataset.lp;
   pv(u).then(p => { if (!p) return; if (p.img) { const im = new Image(); im.alt = ''; im.onload = () => { el.classList.add('has'); el.prepend(im); }; im.src = p.img; } if (p.title) el.insertAdjacentHTML('beforeend', `<b class="lpt" translate="no">${esc(p.title)}</b>`); el.querySelector('small').textContent = p.site || hostOf(u); }); }), { rootMargin: '200px' });
-  document.querySelectorAll('[data-lp]').forEach(x => hyObs.observe(x)); };
+  document.querySelectorAll('[data-lp]').forEach(x => hyObs.observe(x)); FV.hydrate(); };
 const linkCard = u => `<a class="lpc" href="${esc(u)}" target="_blank" rel="noopener" data-lp="${esc(u)}"><span class="lpi">${ytId(u) ? ic('play') : ic('link')}</span><small translate="no">${esc(hostOf(u))}</small><span class="u" translate="no">${esc(u)}</span></a>`;
 function works() {
-  const thumb = (b, s, a) => { const fs = R.files.filter(f => f.sub_id === b.id), imgs = fs.filter(f => /^image\//.test(f.mime)), oth = fs.filter(f => !/^image\//.test(f.mime)), links = (b.links || '').split('\n').filter(Boolean);
+  const thumb = (b, s, a) => { const fs = R.files.filter(f => f.sub_id === b.id), imgs = fs.filter(f => FV.kind(f) === 'img'), oth = fs.filter(f => FV.kind(f) !== 'img'), pv = oth.filter(FV.can), links = (b.links || '').split('\n').filter(Boolean);
     const inner = imgs.length > 1 ? `<div class="col c${Math.min(4, imgs.length)}">${imgs.slice(0, 4).map(f => `<img src="/file/${f.id}" alt="" loading="lazy">`).join('')}</div>` : imgs.length ? `<img src="/file/${imgs[0].id}" alt="" loading="lazy">`
-      : links.length ? `<div class="lp" data-lp="${esc(links[0])}"><span class="lpi">${ic('link')}</span><small translate="no">${esc(hostOf(links[0]))}</small></div>` : oth.length ? fileCard(oth[0]) : b.text ? `<div class="tx" translate="no">${esc(b.text.slice(0, 300))}</div>` : b.mark ? `<div class="fc ok">${ic('check')}<small>ทำแล้ว</small></div>` : ic('task');
+      : pv.length ? FV.card(pv[0]) : links.length ? `<div class="lp" data-lp="${esc(links[0])}"><span class="lpi">${ic('link')}</span><small translate="no">${esc(hostOf(links[0]))}</small></div>` : oth.length ? fileCard(oth[0]) : b.text ? `<div class="tx" translate="no">${esc(b.text.slice(0, 300))}</div>` : b.mark ? `<div class="fc ok">${ic('check')}<small>ทำแล้ว</small></div>` : ic('task');
     const n = fs.length + links.length, badge = b.status === 'graded' ? `<span class="chip c-ok badge">${b.score}/${a.max}</span>` : b.status === 'redo' ? '<span class="chip c-amb badge">ให้แก้</span>' : '<span class="chip c-sky badge">รอตรวจ</span>';
     return `<button class="wk" data-do="wk" data-s="${s.id}" data-a="${a.id}" data-live="${a.id}:${s.id}"><div class="th">${inner}${badge}${n > 1 ? `<span class="chip c-sil more">+${n - 1}</span>` : ''}</div><div class="cap"><b translate="no">${s.no}. ${esc(s.name)}</b><small>${n ? `${n} ชิ้น · ` : b.mark ? 'ทำแล้ว · ' : ''}${th(b.at)}</small></div></button>`; };
   const as = R.assignments.filter(a => worksA === 'all' || String(a.id) === worksA);
@@ -427,6 +422,7 @@ function account() {
     <div class="two"><label>อีเมล<input value="${esc(me.email)}" disabled></label><label>ภาษา<select name="lang"><option value="th" ${me.lang === 'th' ? 'selected' : ''}>ไทย</option><option value="en" ${me.lang === 'en' ? 'selected' : ''}>English</option></select></label></div>
     <div class="row sp">${me.avatar ? `<button type="button" class="ghost" data-do="avDel">ลบรูปโปรไฟล์</button>` : '<small class="mut">ยังไม่มีรูป ใช้ตัวอักษรแรกของชื่อแทน</small>'}<button class="go">บันทึก</button></div></div></div></form>
   <div class="card st" id="pushst" style="margin-top:18px"></div>
+  <div class="card st kbs" style="margin-top:18px"><div class="row sp"><div class="row" style="gap:12px;flex-wrap:nowrap"><img src="/face.png" alt="" width="44" height="44" style="border-radius:50%"><div><h2 style="margin:0">น้องคำแสดมุมจอ</h2><small class="mut">ย่อเป็นปุ่มเล็ก หรือซ่อนไว้ถ้าบังหน้าจอ</small></div></div><div class="seg" role="radiogroup" aria-label="น้องคำแสดมุมจอ">${[['full', 'แสดง'], ['mini', 'ย่อ'], ['off', 'ซ่อน']].map(([k, n]) => `<button type="button" role="radio" aria-checked="${(Kham.buddyMode?.() || 'full') === k}" data-kb="${k}">${n}</button>`).join('')}</div></div></div>
   <div class="card st" style="margin-top:18px"><h2>ความปลอดภัย</h2><div class="row sp"><span>${ic('lock', 'style="width:18px;height:18px;vertical-align:-3px"')} รหัสผ่าน</span><button data-do="pw">เปลี่ยนรหัสผ่าน</button></div><div class="row sp"><span>ออกจากระบบในเครื่องนี้</span><button data-do="out">ออกจากระบบ</button></div></div>
   <div class="card st" style="margin-top:18px"><h2>LINE ของครู</h2><p class="mut">ผูก LINE ของคุณครูเพื่อใช้คำสั่งของครูในกลุ่ม เช่น ทวง งานค้าง สรุป ส่วนนักเรียนใช้ได้เฉพาะคำสั่งที่ครูอนุญาตในหน้าตั้งค่าของแต่ละห้อง</p><div class="row sp"><span>${me.lineMe ? '<b class="ok">ผูกแล้ว</b>' : 'ยังไม่ได้ผูก'}</span><div class="row">${me.lineMe ? '<button class="ghost" data-do="lineOff">ยกเลิกการผูก</button>' : ''}<button class="go" data-do="lineMe">${me.lineMe ? 'ผูกกับ LINE อื่น' : 'ผูก LINE ของครู'}</button></div></div><div id="lcode"></div></div>
   ${me.google ? `<div class="card st" style="margin-top:18px"><h2>Google Drive</h2><div class="row sp"><span>${me.drive?.ok ? `เชื่อมแล้วกับ <b>${esc(me.drive.email)}</b>` : 'ยังไม่ได้เชื่อม งานจะเก็บในระบบ'}</span><button data-do="drive">${ic('gdrive')}${me.drive?.ok ? 'จัดการ' : 'เชื่อม Google Drive'}</button></div></div>` : ''}
@@ -490,8 +486,8 @@ const HELP_EN = [
   ['Account', [['Photo & name', 'Tap your avatar → <b>Account & profile</b>.'], ['Google Drive', 'Account page → Google Drive to store work in your Drive.'], ['Language', '<b>EN / TH</b> at the top right.']]]];
 const help = () => ask('วิธีใช้น้องคำแสด', `<div class="hgrid" translate="${window.LANG === 'en' ? 'no' : 'yes'}">${(window.LANG === 'en' ? HELP_EN : HELP).map(([h, l]) => `<section><h3>${h}</h3>${l.map(([t, d]) => `<details><summary>${t}</summary><p>${d}</p></details>`).join('')}</section>`).join('')}</div><div class="row"><button type="button" class="sky" data-do="replay">ดูทัวร์แนะนำหน้านี้อีกครั้ง</button><a class="btn" href="https://line.me/R/ti/p/@955usnht" target="_blank" rel="noopener">เพิ่มเพื่อนน้องคำแสด @955usnht</a><a class="btn" href="https://line.me/ti/p/fVBYG4jL7M" target="_blank" rel="noopener">สอบถาม / แจ้งปัญหาทาง LINE</a></div>`);
 const tours = {
-  home: f => Tour.start('t_home', [{ el: '.mainnav', title: 'เมนูหลัก', text: '<b>ห้องเรียน</b> คือหน้านี้ · <b>แดชบอร์ด</b> ดูภาพรวมทุกห้อง งานรอตรวจ งานค้าง และนักเรียนที่ควรถามไถ่', en: ['Main menu', '<b>Classes</b> is this page · <b>Dashboard</b> shows every class, work to grade, missing work and students who may need a check-in'] }, { el: '.rooms .rc:not(.add)', title: 'การ์ดห้องเรียน', text: 'แตะเพื่อเข้าห้อง สั่งงาน ตรวจงาน บอกจำนวนนักเรียน งาน และงานรอตรวจ', en: ['Class cards', 'Tap to open a class, assign and grade. Shows students, assignments and work to grade.'] }, { el: '.rc .menu', title: 'จัดการห้อง', text: 'ปุ่ม ⋯ เปลี่ยนชื่อ วิชา สี คัดลอกลิงก์ เก็บห้องตอนจบเทอม หรือลบ', en: ['Manage a class', 'The ⋯ button renames, sets subject and color, copies the link, archives at term end, or deletes.'] }, { el: '.rc.add', title: 'สร้างห้องใหม่', text: 'สร้างแล้วนำเข้ารายชื่อจาก Excel ได้ทันที', en: ['New class', 'Create one, then import your roster from Excel right away.'] }, { el: '.helpb', title: 'ลืมวิธีใช้?', text: 'กดปุ่ม ? ได้ทุกหน้า มีคู่มือสั้นๆ และเปิดทัวร์นี้ซ้ำได้', en: ['Forgot how?', 'Tap ? on any page for a short guide and to replay this tour.'] }], { force: f }),
-  room: f => Tour.start('t_room', [{ el: '.tabs', title: 'เมนูของห้อง', text: '<b>งาน</b> สั่งและตรวจงาน · <b>ประกาศ</b> แจ้งข่าว · <b>ผลงาน</b> ดูงานทุกชิ้น · <b>ห้องเรียนเสมือน</b> ฉายขึ้นจอ · <b>นักเรียน</b> รายชื่อ · <b>คะแนน</b> · <b>เช็กชื่อ</b> · <b>ตั้งค่า</b> LINE และลูกเล่น', en: ['Class menu', '<b>Classwork</b> assign & grade · <b>Stream</b> posts · <b>Student work</b> gallery · <b>Virtual classroom</b> for the projector · <b>Students</b> · <b>Grades</b> · <b>Attendance</b> · <b>Settings</b> LINE & fun features'] }, { el: '.banner a', title: 'ลิงก์ของห้อง', text: 'ส่งลิงก์นี้ในกลุ่ม LINE นักเรียนใส่รหัสแล้วส่งงานได้ หรือบอกให้ไปที่หน้าแรก กด นักเรียน', en: ['Class link', 'Share it in your LINE group. Students enter their ID to turn in, or open the home page and tap Students.'] }, { el: '[data-do=newA]', title: 'สร้างงาน', text: 'แนบไฟล์ได้หลายไฟล์ ลากมาวางได้ ตั้งกำหนดส่ง เลือกห้อง หรือ บันทึกฉบับร่าง ไว้ก่อน', en: ['Create assignment', 'Attach several files or drag them in, set a due date, pick classes, or Save draft for later.'] }, { el: '[data-do=newP]', title: 'โพสต์ประกาศ', text: 'แจ้งข่าวหรือแชร์ลิงก์ข้อสอบ โดยนักเรียนไม่ต้องส่งงาน', en: ['Post', 'Share news or a quiz link without asking students to turn anything in.'] }, { el: '[data-do=reuse]', title: 'ใช้ของเดิมซ้ำ', text: 'นำงานหรือโพสต์จากห้องอื่นมาใช้ ไฟล์แนบตามมาด้วย', en: ['Reuse', 'Bring an assignment or post from another class here, attachments included.'] }], { force: f }),
+  home: f => Tour.start('t_home', [{ el: innerWidth <= 720 ? '.bnav' : '.mainnav', title: 'เมนูหลัก', text: '<b>ห้องเรียน</b> คือหน้านี้ · <b>แดชบอร์ด</b> ดูภาพรวมทุกห้อง งานรอตรวจ งานค้าง และนักเรียนที่ควรถามไถ่', en: ['Main menu', '<b>Classes</b> is this page · <b>Dashboard</b> shows every class, work to grade, missing work and students who may need a check-in'] }, { el: '.rooms .rc:not(.add)', title: 'การ์ดห้องเรียน', text: 'แตะเพื่อเข้าห้อง สั่งงาน ตรวจงาน บอกจำนวนนักเรียน งาน และงานรอตรวจ', en: ['Class cards', 'Tap to open a class, assign and grade. Shows students, assignments and work to grade.'] }, { el: '.rc .menu', title: 'จัดการห้อง', text: 'ปุ่ม ⋯ เปลี่ยนชื่อ วิชา สี คัดลอกลิงก์ เก็บห้องตอนจบเทอม หรือลบ', en: ['Manage a class', 'The ⋯ button renames, sets subject and color, copies the link, archives at term end, or deletes.'] }, { el: '.rc.add', title: 'สร้างห้องใหม่', text: 'สร้างแล้วนำเข้ารายชื่อจาก Excel ได้ทันที', en: ['New class', 'Create one, then import your roster from Excel right away.'] }, innerWidth <= 720 ? { el: '.bnav [data-do=more]', title: 'ลืมวิธีใช้?', text: 'กด เพิ่มเติม แล้วเลือก วิธีใช้หน้านี้ มีคู่มือสั้นๆ ภาษา แจ้งเตือน และย่อหรือซ่อนน้องคำแสดได้ที่นี่', en: ['Forgot how?', 'Tap More, then How to use this page. Language, notifications and hiding the mascot are there too.'] } : { el: '.helpb', title: 'ลืมวิธีใช้?', text: 'กดปุ่ม ? ได้ทุกหน้า มีคู่มือสั้นๆ และเปิดทัวร์นี้ซ้ำได้', en: ['Forgot how?', 'Tap ? on any page for a short guide and to replay this tour.'] }], { force: f }),
+  room: f => Tour.start('t_room', [{ el: innerWidth <= 720 ? '.bnav' : '.tabs', title: 'เมนูของห้อง', text: '<b>งาน</b> สั่งและตรวจงาน · <b>ประกาศ</b> แจ้งข่าว · <b>ผลงาน</b> ดูงานทุกชิ้น · <b>ห้องเรียนเสมือน</b> ฉายขึ้นจอ · <b>นักเรียน</b> รายชื่อ · <b>คะแนน</b> · <b>เช็กชื่อ</b> · <b>ตั้งค่า</b> LINE และลูกเล่น', en: ['Class menu', '<b>Classwork</b> assign & grade · <b>Stream</b> posts · <b>Student work</b> gallery · <b>Virtual classroom</b> for the projector · <b>Students</b> · <b>Grades</b> · <b>Attendance</b> · <b>Settings</b> LINE & fun features'] }, { el: '.banner a', title: 'ลิงก์ของห้อง', text: 'ส่งลิงก์นี้ในกลุ่ม LINE นักเรียนใส่รหัสแล้วส่งงานได้ หรือบอกให้ไปที่หน้าแรก กด นักเรียน', en: ['Class link', 'Share it in your LINE group. Students enter their ID to turn in, or open the home page and tap Students.'] }, { el: '[data-do=newA]', title: 'สร้างงาน', text: 'แนบไฟล์ได้หลายไฟล์ ลากมาวางได้ ตั้งกำหนดส่ง เลือกห้อง หรือ บันทึกฉบับร่าง ไว้ก่อน', en: ['Create assignment', 'Attach several files or drag them in, set a due date, pick classes, or Save draft for later.'] }, { el: '[data-do=newP]', title: 'โพสต์ประกาศ', text: 'แจ้งข่าวหรือแชร์ลิงก์ข้อสอบ โดยนักเรียนไม่ต้องส่งงาน', en: ['Post', 'Share news or a quiz link without asking students to turn anything in.'] }, { el: '[data-do=reuse]', title: 'ใช้ของเดิมซ้ำ', text: 'นำงานหรือโพสต์จากห้องอื่นมาใช้ ไฟล์แนบตามมาด้วย', en: ['Reuse', 'Bring an assignment or post from another class here, attachments included.'] }], { force: f }),
   vr: f => Tour.start('t_vr', [{ el: '.bb', title: 'กระดานดำ', text: 'บอกงานที่กำลังติดตาม และจำนวนคนที่ส่งแล้ว เปลี่ยนงานได้ที่ช่องเลือกด้านบน', en: ['Blackboard', 'Shows the assignment being tracked and how many turned in. Change it in the selector above.'] }, { el: '.desks', title: 'โต๊ะนักเรียน', text: 'สีเขียวคือส่งแล้ว สีเหลืองคือให้แก้ ไอคอนสภาพอากาศคืออารมณ์วันนี้ แตะโต๊ะเพื่อดูข้อมูลและให้ดาว', en: ['Desks', "Green = turned in, yellow = revise, weather icon = today's mood. Tap a desk for details and to give a star."] }, { el: '[data-do=vrFull]', title: 'ฉายขึ้นจอ', text: 'เปิดเต็มจอบนโปรเจกเตอร์ หน้าจอรีเฟรชเองทุก 15 วินาที', en: ['Project', 'Full screen for the projector. Refreshes every 15 seconds.'] }], { force: f }) };
 const replay = () => { D.close(); const t = location.hash.startsWith('#/r/') ? (route.tab === 'vr' ? 'vr' : 'room') : 'home'; if (t === 'room' && route.tab) go(`#/r/${R.id}`); setTimeout(() => tours[t](true), 400); };
 // ---------- การกระทำ ----------
@@ -555,6 +551,7 @@ A.addEventListener('submit', async e => { if (e.target.id !== 'fset') return; e.
 // ---------- เส้นทาง ----------
 const load = async () => { const [x, dl] = await Promise.all([api('GET', '/rooms/' + R.id), api('GET', '/drafts').catch(() => [])]); R = x; R.drafts = dl.filter(d => d.rooms.includes(R.id)); if (route.tab === 'att') await loadAtt(); render(); };
 async function render() {
+  document.body.classList.remove('has-bnav');
   if (!me) { liveStop(); return auth(); } if (!es) { live(); PushT.refresh(); }
   const h = location.hash, m = h.match(/^#\/r\/(\d+)(?:\/(a)\/(\d+)|\/(\w+))?/);
   if (h === '#login' || h === '#signup') return go('#/');
@@ -625,7 +622,7 @@ const Grade = (() => {
     if (!b) return `<div class="gempty"><span aria-hidden="true">📭</span><b>${esc(T2(ed ? 'แนบงานไว้แต่ยังไม่กดส่ง' : 'ยังไม่ส่งงาน'))}</b><small class="mut">${esc(T2('ถ้าตรวจงานนอกระบบ (เช่น ส่งบนกระดาษ) ให้คะแนนได้เลย'))}</small></div>`;
     return `${fs.filter(f => /^image\//.test(f.mime)).map(f => `<a href="/file/${f.id}" target="_blank" rel="noopener"><img class="gimg" src="/file/${f.id}" alt="${esc(f.name)}"></a>`).join('')}
       ${links.length ? `<div class="lpcs">${links.map(linkCard).join('')}</div>` : ''}
-      ${fs.filter(f => f.mime === 'application/pdf').slice(0, 2).map(f => `<iframe class="pdfv" src="/file/${f.id}#toolbar=0&view=FitH" title="${esc(f.name)}" loading="lazy"></iframe>`).join('')}
+      ${fs.filter(f => FV.kind(f) !== 'img').slice(0, 4).map(FV.full).join('')}
       ${fs.length ? `<div class="row">${fs.map(f => `<a class="btn ghost" href="${f.drive_link ? esc(f.drive_link) : '/file/' + f.id}" target="_blank" rel="noopener">${ic(f.drive_link ? 'gdrive' : 'file')}${esc(f.name)}</a>`).join('')}</div>` : ''}
       ${b.text ? `<pre class="gtext" translate="no">${esc(b.text)}</pre>` : ''}${b.mark && !fs.length && !links.length && !b.text ? `<p class="ok">${ic('check', 'style="width:18px;height:18px;vertical-align:-3px"')} ${esc(T2('นักเรียนกดทำเสร็จแล้ว ไม่มีไฟล์แนบ'))}</p>` : ''}
       <small class="mut">${esc(T2('ส่งล่าสุด'))} ${th(b.at)}${b.at > a.due ? ` · <span class="no">${esc(T2('ส่งช้า'))}</span>` : ''}</small>`; };
@@ -777,5 +774,253 @@ X.bkNow = async () => { const r = await api('POST', '/owner/backup'); toast(`${T
 const aRow = (a, s, g) => { const b = sub(a, s), n = b ? R.files.filter(f => f.sub_id === b.id).length + (b.links ? b.links.split('\n').filter(Boolean).length : 0) : 0, ed = !b && (R.editing || []).some(([x, y]) => x === a.id && (g ? g.members.includes(y) : y === s.id));
   return `<div class="row sp srow" data-live="${a.id}:${s.id}" style="padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1 1 200px">${g ? `<b>👥 <span translate="no">${esc(g.name)}</span></b><br><small translate="no">${g.members.map(stName).join(', ')}</small><br>` : `<b translate="no">${s.no}. ${esc(s.name)}</b><br>`}<small>${b ? `${th(b.at)}${b.at > a.due ? ' · <span class="no">ส่งช้า</span>' : ''}${n ? ` · แนบ ${n}` : ''}` : ed ? '<span class="edn">✏️ <span>แนบงานไว้แต่ยังไม่กดส่ง</span></span>' : ''}</small> ${rowBadges(a, s.id)}</div>${b?.mark && !n && !b.text ? `<span class="chip c-ok">${ic('check', 'style="width:14px;height:14px"')} ทำแล้ว ไม่มีไฟล์</span>` : ''}<span class="chip ${!b ? 'c-red' : b.status === 'graded' ? 'c-ok' : b.status === 'redo' ? 'c-amb' : 'c-sky'}">${!b ? 'ยังไม่ส่ง' : b.status === 'graded' ? `${b.score}/${a.max}` : b.status === 'redo' ? 'ให้แก้' : 'รอตรวจ'}</span><button data-do="grade" data-id="${s.id}">${b ? 'ตรวจ' : 'บันทึก'}</button></div>`; };
 const aRows = (a, list) => { const gr = groupRows(a, list); if (!gr) return list.map(s => aRow(a, s)).join(''); return gr.out.map(({ g, rep }) => aRow(a, R.students.find(x => x.id === rep), g)).join('') + gr.solo.map(s => aRow(a, s)).join(''); };
+
+
+// ===================== รอบ 8 =====================
+Object.assign(I, {
+  score: '<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="m9 14 2 2 4-4"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="m9 15 2 2 4-4"/>',
+  cube: '<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  board: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>',
+  works: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
+  menu: '<circle cx="12" cy="12" r="9"/><circle cx="8" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="16" cy="12" r="1.1" fill="currentColor"/>',
+});
+
+// ---------- แถบเมนูล่างบนมือถือ (iOS/Android) + แผ่นเมนูเพิ่มเติม ----------
+const RT8 = [['', 'งาน', 'task'], ['posts', 'ประกาศ', 'megaphone'], ['works', 'ผลงาน', 'works'], ['grades', 'คะแนน', 'score'], ['people', 'นักเรียน', 'people'], ['att', 'เช็กชื่อ', 'cal'], ['vr', 'ห้องเรียนเสมือน', 'board'], ['world', 'โลก 3D', 'cube'], ['boost', 'แรงจูงใจ', 'star'], ['set', 'ตั้งค่า', 'gear']];
+const inRoom = () => !!(R && route.id === R.id && /^#\/r\/\d+/.test(location.hash));
+const bnav = () => {
+  const h = location.hash, room = inRoom(), cur = room ? (route.tab === 'a' ? '' : route.tab || '') : null;
+  const main = room ? RT8.slice(0, 4).map(([k, n, i]) => [`#/r/${R.id}${k ? '/' + k : ''}`, n, i, cur === k]) : [['#/', 'ห้องเรียน', 'home', !/^#\/(dash|account|admin)/.test(h)], ['#/dash', 'แดชบอร์ด', 'chart', h.startsWith('#/dash')], ['#/account', 'บัญชี', 'user', h.startsWith('#/account')]];
+  const moreOn = room ? !RT8.slice(0, 4).some(([k]) => k === cur) : h.startsWith('#/admin');
+  queueMicrotask(() => document.body.classList.add('has-bnav'));
+  return `<nav class="bnav" aria-label="เมนูหลัก">${main.map(([u, n, i, on]) => `<a href="${u}" ${on ? 'aria-current="page"' : ''}><span class="pill">${ic(i)}</span><span class="lb">${n}</span></a>`).join('')}<button type="button" data-do="more" ${moreOn ? 'aria-current="page"' : ''} aria-haspopup="dialog"><span class="pill">${ic('menu')}</span><span class="lb">เพิ่มเติม</span></button></nav>`;
+};
+const MoreSheet = (() => {
+  let dlg;
+  const item = (href, label, icon, extra = '', cur = false) => href ? `<a class="mi" href="${href}" ${cur ? 'aria-current="page"' : ''}><span class="mii">${ic(icon)}</span><span>${label}</span></a>` : `<button type="button" class="mi" ${extra}><span class="mii">${ic(icon)}</span><span>${label}</span></button>`;
+  const html = () => { const room = inRoom(), cur = room ? (route.tab === 'a' ? '' : route.tab || '') : null, bm = Kham.buddyMode?.() || 'full', push = document.body.classList.contains('push-on'), live = document.body.classList.contains('live-on');
+    return `<div class="sh-grip" aria-hidden="true"></div><div class="sh-h"><h2>${room ? esc(R.name) : 'เมนู'}</h2><button type="button" class="icon ghost" data-sh="close" aria-label="ปิด">${ic('x')}</button></div>
+      ${room ? `<p class="sh-t">ห้องนี้</p><div class="mg">${RT8.slice(4).map(([k, n, i]) => item(`#/r/${R.id}/${k}`, n, i, '', cur === k)).join('')}</div>` : ''}
+      <p class="sh-t">ไปที่</p><div class="mg">${item('#/', 'ห้องเรียนทั้งหมด', 'home')}${item('#/dash', 'แดชบอร์ด', 'chart')}${item('#/account', 'บัญชีของฉัน', 'user')}${me?.owner ? item('#/admin', 'ผู้ดูแลระบบ', 'shield', '', location.hash.startsWith('#/admin')) : ''}</div>
+      <p class="sh-t">ตั้งค่าเร็ว</p><div class="sh-list">
+        <button type="button" class="sh-row" data-sh="lang">${ic('globe')}<span>ภาษา</span><b translate="no">${(window.LANG || 'th') === 'th' ? 'ไทย → English' : 'English → ไทย'}</b></button>
+        <button type="button" class="sh-row" data-sh="push">${ic('bell')}<span>แจ้งเตือนบนเครื่องนี้</span><b class="${push ? 'ok' : 'mut'}">${push ? 'เปิดอยู่' : 'ปิดอยู่'}</b></button>
+        <button type="button" class="sh-row" data-sh="help">${ic('help')}<span>วิธีใช้หน้านี้</span><b class="mut">›</b></button>
+        <div class="sh-row sh-seg"><img src="/face.png" alt="" width="24" height="24"><span>น้องคำแสดมุมจอ</span><div class="seg" role="radiogroup" aria-label="น้องคำแสดมุมจอ">${[['full', 'แสดง'], ['mini', 'ย่อ'], ['off', 'ซ่อน']].map(([v, n]) => `<button type="button" role="radio" aria-checked="${bm === v}" data-sh="buddy" data-v="${v}">${n}</button>`).join('')}</div></div>
+        <div class="sh-row sh-live"><i class="dot ${live ? 'on' : ''}" aria-hidden="true"></i><span>${live ? 'อัปเดตสด งานที่นักเรียนส่งขึ้นเองทันที' : 'กำลังเชื่อมต่ออัปเดตสด…'}</span></div>
+      </div>`; };
+  const open = () => { if (!dlg) { dlg = document.createElement('dialog'); dlg.className = 'sheet'; dlg.setAttribute('aria-label', 'เมนูเพิ่มเติม'); document.body.append(dlg);
+      dlg.addEventListener('click', async e => { if (e.target === dlg) return close(); const b = e.target.closest('[data-sh]'), a = e.target.closest('a[href]'); if (a) return close(); if (!b) return;
+        const k = b.dataset.sh; if (k === 'close') return close(); if (k === 'buddy') { Kham.buddyMode(b.dataset.v); dlg.innerHTML = html(); dlg.querySelector(`[data-v="${b.dataset.v}"]`)?.focus(); return; }
+        close(); if (k === 'lang') await X.lang(); else if (k === 'push') await X.pushT(); else if (k === 'help') X.help?.(); });
+      let y0 = null; dlg.addEventListener('pointerdown', e => { if (e.target.closest('.sh-grip,.sh-h') && e.pointerType !== 'mouse') { y0 = e.clientY; dlg.style.transition = 'none'; } });
+      dlg.addEventListener('pointermove', e => { if (y0 == null) return; const dy = Math.max(0, e.clientY - y0); dlg.style.transform = `translateY(${dy}px)`; });
+      const up = e => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; dlg.style.transition = ''; dlg.style.transform = ''; if (dy > 80) close(); };
+      dlg.addEventListener('pointerup', up); dlg.addEventListener('pointercancel', up); }
+    dlg.innerHTML = html(); dlg.showModal(); dlg.querySelector('[aria-current]')?.focus({ preventScroll: true }); };
+  const close = () => { if (!dlg?.open) return; dlg.classList.add('closing'); setTimeout(() => { dlg.classList.remove('closing'); dlg.close(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160); };
+  addEventListener('hashchange', () => dlg?.open && dlg.close());
+  return { open, close };
+})();
+X.more = () => MoreSheet.open();
+document.addEventListener('click', e => { const b = e.target.closest('[data-kb]'); if (!b) return; Kham.buddyMode(b.dataset.kb); b.parentElement.querySelectorAll('[data-kb]').forEach(x => x.setAttribute('aria-checked', x === b)); });
+document.addEventListener('ks-buddy', e => { if (e.detail === 'off' && !document.querySelector('.kbs')) toast(T2('ซ่อนน้องคำแสดแล้ว เปิดกลับได้ที่ เพิ่มเติม หรือหน้า บัญชีของฉัน')); });
+
+// ---------- ภาพตัวอย่างไฟล์ (รูป PDF วิดีโอ Word Excel และไฟล์ใน Google Drive) ----------
+const FV = (() => {
+  const ext = f => (f.name.split('.').pop() || '').toLowerCase();
+  const kind = f => { const m = f.mime || '', x = ext(f);
+    if (/^image\/(jpeg|png|gif|webp)$/.test(m)) return 'img'; if (m === 'application/pdf' || x === 'pdf') return 'pdf';
+    if (/^video\//.test(m) || ['mp4', 'mov', 'webm', 'm4v'].includes(x)) return 'video'; if (/^audio\//.test(m) || ['mp3', 'm4a', 'wav', 'aac', 'ogg'].includes(x)) return 'audio';
+    if (x === 'docx' || m === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
+    if (['xlsx', 'xls', 'csv'].includes(x)) return 'sheet'; if (x === 'txt' || m === 'text/plain') return 'text'; return 'other'; };
+  const can = f => kind(f) !== 'other' || f.d;
+  let pdfLib; const pdfjs = () => pdfLib ||= import('/vendor/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs'; return m; }).catch(e => { pdfLib = null; throw e; });
+  let mmLib; const mammoth = () => mmLib ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/vendor/mammoth.min.js'; sc.onload = () => ok(window.mammoth); sc.onerror = () => { mmLib = null; no(Error('load')); }; document.head.append(sc); });
+  const docs = new Map(); const pdfDoc = async id => { if (!docs.has(id)) docs.set(id, pdfjs().then(m => m.getDocument({ url: '/file/' + id, isEvalSupported: false, disableAutoFetch: true, enableXfa: false }).promise)); try { return await docs.get(id); } catch (e) { docs.delete(id); throw e; } };
+  const draw = async (pg, cv, w) => { const v1 = pg.getViewport({ scale: 1 }), dpr = Math.min(2, devicePixelRatio || 1), sc = (w / v1.width) * dpr, vp = pg.getViewport({ scale: sc }); cv.width = vp.width; cv.height = vp.height; cv.style.aspectRatio = `${v1.width}/${v1.height}`; await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise; };
+  const clean = html => { const d = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html'); d.querySelectorAll('script,style,iframe,object,embed,link,meta,form,input,button').forEach(x => x.remove());
+    d.querySelectorAll('*').forEach(el => [...el.attributes].forEach(a => { const n = a.name.toLowerCase(); if (n.startsWith('on') || n === 'style' || n === 'class' || n === 'id' || ((n === 'href' || n === 'src') && !/^(https?:|data:image\/(png|jpe?g|gif|webp);)/i.test(a.value))) el.removeAttribute(a.name); }));
+    d.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; }); return d.body.firstChild.innerHTML; };
+  const docxHtml = new Map(); const docx = id => { if (!docxHtml.has(id)) docxHtml.set(id, Promise.all([mammoth(), fetch('/file/' + id, { credentials: 'same-origin' }).then(r => { if (!r.ok) throw Error('file'); return r.arrayBuffer(); })]).then(([mm, buf]) => mm.convertToHtml({ arrayBuffer: buf })).then(r => clean(r.value)).catch(e => { docxHtml.delete(id); throw e; })); return docxHtml.get(id); };
+  const sheet = async (id, rows) => { const [X, buf] = await Promise.all([lib(), fetch('/file/' + id, { credentials: 'same-origin' }).then(r => { if (!r.ok) throw Error('file'); return r.arrayBuffer(); })]); const wb = X.read(buf, { type: 'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+    const data = X.utils.sheet_to_json(ws, { header: 1, blankrows: false, defval: '' }).slice(0, rows); return `<table class="xv"><tbody>${data.map(r => `<tr>${r.slice(0, 12).map(c => `<td>${esc(String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table>`; };
+  const text = async (id, n) => { const r = await fetch('/file/' + id, { credentials: 'same-origin' }); if (!r.ok) throw Error('file'); const b = await r.arrayBuffer(); return new TextDecoder().decode(b.slice(0, n)); };
+  const badge = f => { const x = ext(f); return `<span class="fv-ext" translate="no">${esc((x || 'ไฟล์').toUpperCase().slice(0, 5))}</span>`; };
+  // ภาพย่อในการ์ดผลงาน
+  const card = f => { const k = kind(f), fb = encodeURIComponent(k);
+    if (k === 'img') return `<img src="/file/${f.id}" alt="" loading="lazy">`;
+    if (f.d && k !== 'video' && k !== 'audio') return `<div class="fv" data-fvc="${f.id}" data-k="${k}"><img class="fv-th" src="/thumb/${f.id}" alt="" loading="lazy" data-fb="${fb}">${badge(f)}</div>`;
+    if (k === 'video') return `<div class="fv fv-vid"><video src="/file/${f.id}#t=0.5" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true"></video><span class="fv-play" aria-hidden="true">${ic('play')}</span>${badge(f)}</div>`;
+    if (k === 'audio') return `<div class="fv fv-aud"><span class="fv-wave" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="height:${20 + Math.round(Math.abs(Math.sin(i * 1.7)) * 60)}%"></i>`).join('')}</span>${badge(f)}</div>`;
+    if (k === 'other') return fileCard(f);
+    return `<div class="fv" data-fvc="${f.id}" data-k="${k}"><span class="fv-load" aria-hidden="true"></span>${badge(f)}</div>`; };
+  // ตัวดูเต็มในหน้าตรวจงาน
+  const prevUrl = f => { const m = /\/file\/d\/([\w-]+)/.exec(f.drive_link || '') || /[?&]id=([\w-]+)/.exec(f.drive_link || ''); return m ? `https://drive.google.com/file/d/${m[1]}/preview` : null; };
+  const full = f => { const k = kind(f);
+    if (k === 'img') return '';
+    if (k === 'video') return `<video class="fv-full" controls playsinline preload="metadata" src="/file/${f.id}" aria-label="${esc(f.name)}"></video>`;
+    if (k === 'audio') return `<audio class="fv-full" controls preload="metadata" src="/file/${f.id}" aria-label="${esc(f.name)}"></audio>`;
+    if (k === 'pdf' || k === 'docx' || k === 'sheet' || k === 'text') return `<div class="fv-doc" data-fvf="${f.id}" data-k="${k}" data-drive="${esc(prevUrl(f) || '')}"><div class="fv-cap">${badge(f)}<b translate="no">${esc(f.name)}</b></div><div class="fv-body"><span class="fv-load" aria-hidden="true"></span></div></div>`;
+    const pu = prevUrl(f); return pu ? `<div class="fv-doc"><div class="fv-cap">${badge(f)}<b translate="no">${esc(f.name)}</b></div><iframe class="fv-frame" src="${esc(pu)}" title="${esc(f.name)}" loading="lazy" allow="autoplay"></iframe></div>` : ''; };
+  const fallback = (el, k, f) => { el.innerHTML = `<div class="fc"><span class="ext" style="background:#475569">${esc(k === 'pdf' ? 'PDF' : k === 'docx' ? 'DOCX' : k === 'sheet' ? 'XLSX' : 'ไฟล์')}</span><small>${esc(T2('แสดงตัวอย่างไม่ได้ กดเพื่อเปิดไฟล์'))}</small></div>`; void f; };
+  const fillCard = async el => { const id = +el.dataset.fvc, k = el.dataset.k, keep = el.querySelector('.fv-ext')?.outerHTML || '';
+    try { if (k === 'pdf') { const doc = await pdfDoc(id), pg = await doc.getPage(1), cv = document.createElement('canvas'); await draw(pg, cv, el.clientWidth || 240); el.innerHTML = keep; el.prepend(cv); el.classList.add('pdf'); if (doc.numPages > 1) el.insertAdjacentHTML('beforeend', `<span class="fv-pages">${doc.numPages} ${T2('หน้า')}</span>`); }
+      else if (k === 'docx') { const h = await docx(id), d = document.createElement('div'); d.innerHTML = h; d.querySelectorAll('img').forEach((im, i) => i > 0 && im.remove()); el.innerHTML = `<div class="fv-page" translate="no">${d.innerHTML.slice(0, 4000)}</div>${keep}`; }
+      else if (k === 'sheet') { el.innerHTML = `<div class="fv-page sheet" translate="no">${await sheet(id, 8)}</div>${keep}`; }
+      else if (k === 'text') { el.innerHTML = `<div class="fv-page" translate="no"><pre>${esc(await text(id, 1200))}</pre></div>${keep}`; }
+    } catch { fallback(el, k); } };
+  const fillFull = async el => { const id = +el.dataset.fvf, k = el.dataset.k, body = el.querySelector('.fv-body');
+    try { if (k === 'pdf') { const doc = await pdfDoc(id), w = Math.max(280, body.clientWidth - 2), n = Math.min(doc.numPages, 30); body.innerHTML = '';
+        for (let i = 1; i <= n; i++) { const cv = document.createElement('canvas'); cv.className = 'fv-pg'; cv.setAttribute('aria-label', `${T2('หน้า')} ${i}`); body.append(cv); await draw(await doc.getPage(i), cv, w); if (!el.isConnected) return; }
+        if (doc.numPages > n) body.insertAdjacentHTML('beforeend', `<p class="mut">${T2('แสดง')} ${n}/${doc.numPages} ${T2('หน้า เปิดไฟล์เพื่อดูทั้งหมด')}</p>`); }
+      else if (k === 'docx') body.innerHTML = `<div class="fv-word" translate="no">${await docx(id)}</div>`;
+      else if (k === 'sheet') body.innerHTML = `<div class="fv-word sheet" translate="no">${await sheet(id, 200)}</div>`;
+      else if (k === 'text') body.innerHTML = `<pre class="gtext" translate="no">${esc(await text(id, 60000))}</pre>`;
+    } catch { const pu = el.dataset.drive; body.innerHTML = pu ? `<iframe class="fv-frame" src="${esc(pu)}" title="${esc(T2('ตัวอย่างไฟล์'))}" loading="lazy"></iframe>` : `<p class="mut">${esc(T2('แสดงตัวอย่างไม่ได้ กดปุ่มชื่อไฟล์ด้านล่างเพื่อเปิด'))}</p>`; } };
+  let obs; const hydrate = () => { obs?.disconnect(); obs = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; obs.unobserve(e.target); e.target.dataset.fvc ? fillCard(e.target) : fillFull(e.target); }), { rootMargin: '300px' });
+    document.querySelectorAll('[data-fvc]:not([data-done]),[data-fvf]:not([data-done])').forEach(x => { if (x.dataset.fvc && x.querySelector('.fv-th')) return; x.dataset.done = 1; obs.observe(x); }); };
+  // ภาพจาก Drive โหลดไม่ได้ → ลองสร้างตัวอย่างเองในเครื่อง
+  document.addEventListener('error', e => { const im = e.target; if (!(im instanceof HTMLImageElement) || !im.classList.contains('fv-th')) return; const el = im.closest('[data-fvc]'); if (!el) return; im.remove();
+    if (['pdf', 'docx', 'sheet', 'text'].includes(el.dataset.k)) { el.insertAdjacentHTML('afterbegin', '<span class="fv-load" aria-hidden="true"></span>'); el.dataset.done = 1; fillCard(el); } else fallback(el, el.dataset.k); }, true);
+  return { kind, can, card, full, hydrate };
+})();
+
+// ---------- สมุดคะแนนรวมทั้งเทอม ----------
+const GRADE8 = [[80, '4'], [75, '3.5'], [70, '3'], [65, '2.5'], [60, '2'], [55, '1.5'], [50, '1'], [0, '0']];
+const GB = (() => {
+  let q = '', editing = null;
+  const cfg = () => R.gb || { cats: [], map: {}, zero: 1, scale: 'th8' };
+  const nowS = () => now().slice(0, 16);
+  const items = () => { const g = cfg(), cats = g.cats.filter(c => !c.src), def = cats[0]?.id || '_';
+    const as = [...R.assignments].sort((x, y) => (x.created || '').localeCompare(y.created || '') || x.id - y.id).map(a => ({ k: 'a' + a.id, kind: 'a', id: a.id, a, name: a.title, max: a.max, cat: g.map['a' + a.id] || def }));
+    const cs = (R.gcols || []).map(c => ({ k: 'c' + c.id, kind: 'c', id: c.id, c, name: c.name, max: c.max, cat: c.cat || def }));
+    return [...as, ...cs].filter(i => i.cat !== 'x' && (cats.length ? cats.some(c => c.id === i.cat) || (i.cat = def) : (i.cat = '_'))); };
+  const gsc = new Map(); const idxScores = () => { gsc.clear(); for (const [c, s, v] of R.gscores || []) gsc.set(c + ':' + s, v); };
+  const cell = (it, s) => {
+    if (it.kind === 'c') { const v = gsc.get(it.id + ':' + s.id); return v == null ? { st: 'e' } : { st: 'g', v }; }
+    const a = it.a; if (a.who && !a.who.includes(s.id)) return { st: 'na' };
+    const b = sub(a, s); if (b?.status === 'graded') return { st: 'g', v: b.score ?? 0 };
+    if (b?.status === 'sent') return { st: 'w' }; if (b?.status === 'redo') return { st: 'r' };
+    if ((R.editing || []).some(([x, y]) => x === a.id && y === s.id)) return { st: 'd' };
+    if (a.due && a.due < nowS()) return cfg().zero ? { st: 'm', v: 0 } : { st: 'm' };
+    return { st: 'n' }; };
+  const grade = p => p == null ? '' : (GRADE8.find(([m]) => p >= m - 1e-9) || [0, '0'])[1];
+  const calc = () => { idxScores(); const g = cfg(), its = items(), cats = g.cats.length ? g.cats : [{ id: '_', name: 'คะแนนเก็บ', w: 100 }];
+    const rows = R.students.map(s => { const cells = {}, per = {}; let wsum = 0, acc = 0, miss = 0;
+      for (const it of its) { const c = cell(it, s); cells[it.k] = c; if (c.st === 'm') miss++; }
+      for (const c of cats) { let pct = null, earned = null, max = null;
+        if (c.src === 'att') { const [p = 0, l = 0, , ab = 0] = R.attsum?.[s.id] || []; const d = p + l + ab; if (d) pct = (p + l * 0.5) / d; }
+        else { let e = 0, m = 0; for (const it of its) if (it.cat === c.id) { const x = cells[it.k]; if (x.v != null) { e += x.v; m += it.max; } } if (m) { pct = e / m; earned = e; max = m; } }
+        per[c.id] = { pct, earned, max }; if (pct != null && c.w > 0) { wsum += c.w; acc += c.w * pct; } }
+      const raw = !g.cats.length, tot = raw ? (per._.pct == null ? null : per._.pct * 100) : wsum ? acc / wsum * 100 : null;
+      return { s, cells, per, tot, miss, grade: g.scale === 'none' ? '' : grade(tot) }; });
+    return { its, cats, rows, raw: !g.cats.length }; };
+  const f1 = v => v == null ? '' : Math.round(v * 100) / 100;
+  const cellHtml = (it, r) => { const c = r.cells[it.k], s = r.s, lab = `${s.no}. ${s.name} · ${it.name}`;
+    if (c.st === 'na') return '<td class="na" aria-label="ไม่ได้รับมอบหมาย">–</td>';
+    if (c.st === 'd') return `<td class="gd"><span class="chip c-sil">กำลังแก้</span></td>`;
+    const inner = c.st === 'g' ? `<b>${f1(c.v)}</b>` : c.st === 'm' ? `<span class="zero">${c.v === 0 ? '0' : ''}<small>ค้าง</small></span>` : c.st === 'w' ? '<span class="chip c-sky">รอตรวจ</span>' : c.st === 'r' ? '<span class="chip c-amb">ให้แก้</span>' : '<span class="mut">·</span>';
+    return `<td class="gc ${c.st}"><button type="button" class="gcb" data-gk="${it.k}" data-gs="${s.id}" aria-label="${esc(lab)}">${inner}</button></td>`; };
+  const table = () => { const { its, cats, rows, raw } = calc(), g = cfg(), list = rows.filter(r => !q || r.s.name.includes(q) || String(r.s.no) === q);
+    const groups = cats.map(c => ({ c, its: c.src === 'att' ? [] : its.filter(i => i.cat === c.id) }));
+    const head1 = groups.map(({ c, its: l }) => `<th colspan="${l.length + 1}" class="gh-cat" scope="colgroup">${esc(c.src === 'att' ? c.name || 'เข้าเรียน' : c.name)}${raw ? '' : ` <span class="w">${c.w}%</span>`}</th>`).join('');
+    const head2 = groups.map(({ c, its: l }) => l.map(it => `<th scope="col" class="gh-it"><button type="button" class="ghb" data-gh="${it.k}" title="${esc(it.name)}"><span translate="no">${esc(it.name.length > 18 ? it.name.slice(0, 17) + '…' : it.name)}</span><small>${it.kind === 'c' ? '✎ ' : ''}เต็ม ${it.max}</small></button></th>`).join('') + `<th scope="col" class="gh-sum">${c.src === 'att' ? 'มา/สาย/ขาด' : raw ? 'รวม' : `ได้ / ${c.w}`}</th>`).join('');
+    const body = list.map(r => `<tr class="${r.tot != null && r.tot < 50 ? 'risk' : ''}"><th scope="row" class="g-no">${r.s.no}</th><th scope="row" class="g-nm"><span translate="no">${esc(r.s.name)}</span>${r.miss ? `<small class="no">ค้าง ${r.miss}</small>` : ''}</th>${groups.map(({ c, its: l }) => l.map(it => cellHtml(it, r)).join('') + `<td class="g-sum">${c.src === 'att' ? (() => { const [p = 0, l2 = 0, , ab = 0] = R.attsum?.[r.s.id] || []; return `${r.per[c.id].pct == null ? '–' : f1(r.per[c.id].pct * c.w)}<small>${p}/${l2}/${ab}</small>`; })() : r.per[c.id].pct == null ? '–' : raw ? `${f1(r.per[c.id].earned)}<small>/${f1(r.per[c.id].max)}</small>` : f1(r.per[c.id].pct * c.w)}</td>`).join('')}<td class="g-tot">${r.tot == null ? '–' : f1(r.tot) + '%'}</td>${g.scale === 'none' ? '' : `<td class="g-gr"><span class="gr g${String(r.grade).replace('.', '_')}">${r.grade}</span></td>`}</tr>`).join('');
+    return `<table class="gbt"><thead><tr><th rowspan="2" class="g-no" scope="col">เลขที่</th><th rowspan="2" class="g-nm" scope="col">ชื่อ</th>${head1}<th rowspan="2" class="g-tot" scope="col">รวม</th>${g.scale === 'none' ? '' : '<th rowspan="2" class="g-gr" scope="col">เกรด</th>'}</tr><tr>${head2}</tr></thead><tbody>${body || `<tr><td colspan="99" class="mut" style="padding:20px">${R.students.length ? 'ไม่พบนักเรียน' : 'ยังไม่มีนักเรียน'}</td></tr>`}</tbody></table>`; };
+  const stats = () => { const { rows } = calc(), g = cfg(), t = rows.map(r => r.tot).filter(v => v != null), avg = t.length ? t.reduce((x, y) => x + y, 0) / t.length : null;
+    const dist = GRADE8.map(([, n]) => [n, rows.filter(r => r.grade === n).length]), risk = rows.filter(r => r.tot != null && r.tot < 50).length, miss = rows.reduce((x, r) => x + r.miss, 0), mx = Math.max(1, ...dist.map(d => d[1]));
+    return `<div class="gst"><div class="gsc"><small>เฉลี่ยทั้งห้อง</small><b>${avg == null ? '–' : f1(avg) + '%'}</b></div><div class="gsc ${risk ? 'bad' : ''}"><small>ต่ำกว่า 50%</small><b>${risk} <small>คน</small></b></div><div class="gsc ${miss ? 'warn' : ''}"><small>งานค้างรวม</small><b>${miss} <small>ชิ้น</small></b></div>
+      ${g.scale === 'none' ? '' : `<div class="gsc gdist" role="img" aria-label="${esc(dist.map(([n, c]) => `เกรด ${n}: ${c} คน`).join(', '))}">${dist.map(([n, c]) => `<span><i style="height:${Math.round(c / mx * 100)}%" class="g${n.replace('.', '_')}"></i><small>${n}</small><em>${c || ''}</em></span>`).join('')}</div>`}</div>`; };
+  const page = () => {
+    A.innerHTML = st + top(esc(R.name)) + roomTabs() + `<main class="w gbw" style="padding:20px 0 120px"><div class="row sp"><h2>สมุดคะแนน</h2><div class="row gb-act"><button class="ghost" data-do="gbSet">${ic('sliders')}<span>ตั้งค่าหมวดและเกรด</span></button><button class="ghost" data-do="gbCol">${ic('plus')}<span>เพิ่มคอลัมน์คะแนน</span></button><button class="go" data-do="gbXlsx">${ic('excel')}<span>ดาวน์โหลด Excel</span></button><button class="icon ghost" data-do="gbPrint" aria-label="พิมพ์" title="พิมพ์">${ic('print')}</button></div></div>
+      <p class="mut gb-help">${cfg().cats.length ? `คิดคะแนนตามน้ำหนักหมวด ${cfg().cats.map(c => `${esc(c.name)} ${c.w}%`).join(' · ')}` : 'ตอนนี้รวมคะแนนดิบทุกงาน กด ตั้งค่าหมวดและเกรด เพื่อแบ่ง คะแนนเก็บ กลางภาค ปลายภาค ตามสัดส่วน'} · แตะช่องเพื่อใส่คะแนน กด Enter ไปคนถัดไป</p>
+      <div id="gbs">${stats()}</div>
+      <div class="row" style="margin:6px 0 10px"><input id="gbq" type="search" placeholder="ค้นหาชื่อหรือเลขที่" value="${esc(q)}" style="max-width:260px" aria-label="ค้นหานักเรียน"><label class="chk" style="margin:0"><input type="checkbox" id="gbz" ${cfg().zero ? 'checked' : ''}> นับงานที่เลยกำหนดแล้วยังไม่ส่งเป็น 0</label></div>
+      <div class="tbl scroll gbx" tabindex="0" id="gbt" role="region" aria-label="ตารางคะแนน">${table()}</div>
+      <p class="mut" style="font-size:13px;margin-top:10px">เกณฑ์เกรด 8 ระดับ: 80 ขึ้นไป = 4 · 75 = 3.5 · 70 = 3 · 65 = 2.5 · 60 = 2 · 55 = 1.5 · 50 = 1 · ต่ำกว่า 50 = 0 · คะแนนเข้าเรียน: มา 1 สาย ½ ขาด 0 ลาไม่นับ</p></main>`;
+    let tm2; $('#gbq').oninput = e => { q = e.target.value.trim(); clearTimeout(tm2); tm2 = setTimeout(() => { $('#gbt').innerHTML = table(); }, 200); };
+    $('#gbz').onchange = async e => { try { R.gb = await api('PUT', `/rooms/${R.id}/gb`, { ...cfg(), zero: e.target.checked }); refresh(); } catch (x) { toast(x.message, 'sad'); e.target.checked = !e.target.checked; } };
+    Kham.tips = [['แตะช่องคะแนนแล้วพิมพ์ได้เลย กด Enter ไปคนถัดไป เร็วเหมือน Excel', 'happy'], ['เพิ่มคอลัมน์สำหรับสอบกลางภาค ปลายภาค หรืองานบนกระดาษได้', 'think'], ['ดาวน์โหลด Excel ไปส่งฝ่ายวิชาการได้ทันที', 'excited']];
+  };
+  const refresh = () => { const sc = $('#gbt')?.scrollLeft; if ($('#gbt')) { $('#gbt').innerHTML = table(); $('#gbt').scrollLeft = sc; } if ($('#gbs')) $('#gbs').innerHTML = stats(); };
+  // แก้ไขคะแนนในช่อง
+  const edit = btn => { const k = btn.dataset.gk, sid = +btn.dataset.gs, it = items().find(i => i.k === k); if (!it) return; const r = R.students.find(s => s.id === sid), c = cell(it, r);
+    const td = btn.parentElement; editing = { k, sid }; td.classList.add('ed');
+    td.innerHTML = `<input type="number" inputmode="decimal" min="0" max="${it.max}" step="any" class="gci" value="${c.st === 'g' ? f1(c.v) : ''}" aria-label="${esc(`${r.no}. ${r.name} · ${it.name} (เต็ม ${it.max})`)}">`;
+    const inp = td.firstChild; inp.focus(); inp.select();
+    let done = false; const fin = async (move, cancel) => { if (done) return; done = true; const v = inp.value.trim(), old = c.st === 'g' ? String(f1(c.v)) : '';
+      if (!cancel && v !== old) { const n = v === '' ? null : Number(v); if (n !== null && !(n >= 0 && n <= it.max)) { toast(`${T2('คะแนนต้องอยู่ระหว่าง 0 ถึง')} ${it.max}`, 'sad'); done = false; inp.focus(); inp.select(); return; }
+        try { await save(it, sid, n); } catch (x) { toast(x.message, 'sad'); } }
+      editing = null; refresh(); if (move) { const rows = [...document.querySelectorAll(`#gbt .gcb[data-gk="${k}"]`)], i = rows.findIndex(b => +b.dataset.gs === sid), nx = rows[i + move]; if (nx) edit(nx); else document.querySelector(`#gbt .gcb[data-gk="${k}"][data-gs="${sid}"]`)?.focus(); } };
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); fin(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') { e.preventDefault(); fin(0, true); } else if (e.key === 'ArrowDown') { e.preventDefault(); fin(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); fin(-1); } };
+    inp.onblur = () => setTimeout(() => fin(0), 0); };
+  const save = async (it, sid, n) => {
+    if (it.kind === 'c') { await api('PUT', `/rooms/${R.id}/gscore`, { col: it.id, student: sid, score: n }); R.gscores = (R.gscores || []).filter(([c, s]) => !(c === it.id && s === sid)); if (n !== null) R.gscores.push([it.id, sid, n]); return; }
+    await api('PUT', `/rooms/${R.id}/gscore`, { a: it.id, student: sid, score: n }); const x = await api('GET', '/rooms/' + R.id); x.drafts = R.drafts; R = x; };
+  A.addEventListener('click', e => { const b = e.target.closest('.gcb'); if (b && route.tab === 'grades') { e.preventDefault(); edit(b); return; } const h = e.target.closest('.ghb'); if (h && route.tab === 'grades') { e.preventDefault(); const k = h.dataset.gh; if (k[0] === 'a') go(`#/r/${R.id}/a/${k.slice(1)}`); else colDlg(R.gcols.find(c => c.id === +k.slice(1))); } });
+  // หมวดคะแนนและเกรด
+  const PRESET = { none: [], k73: [['คะแนนเก็บ', 70], ['ปลายภาค', 30]], k622: [['คะแนนเก็บ', 60], ['กลางภาค', 20], ['ปลายภาค', 20]], k5221: [['คะแนนเก็บ', 50], ['กลางภาค', 20], ['ปลายภาค', 20], ['จิตพิสัย / เข้าเรียน', 10, 'att']] };
+  const rid = () => 'c' + Math.random().toString(36).slice(2, 8);
+  const setDlg = () => { let cats = cfg().cats.map(c => ({ ...c })), map = { ...cfg().map }, scale = cfg().scale;
+    const catRow = (c, i) => `<div class="gcat" data-i="${i}"><input aria-label="ชื่อหมวด" value="${esc(c.name)}" maxlength="40" data-f="name"><label class="gw"><input type="number" min="0" max="100" step="any" aria-label="น้ำหนัก (%)" value="${c.w}" data-f="w"><span>%</span></label><label class="chk" title="คิดจากการเช็กชื่อ"><input type="checkbox" data-f="src" ${c.src === 'att' ? 'checked' : ''}> จากเช็กชื่อ</label><button type="button" class="icon ghost" data-rm="${i}" aria-label="ลบหมวด">${ic('trash')}</button></div>`;
+    const sel = (k, v) => `<select data-map="${k}" aria-label="หมวด"><option value="">${esc(cats.filter(c => c.src !== 'att')[0]?.name || 'คะแนนเก็บ')} (ค่าเริ่มต้น)</option>${cats.filter(c => c.src !== 'att').map(c => `<option value="${c.id}" ${v === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="x" ${v === 'x' ? 'selected' : ''}>ไม่นับคะแนน</option></select>`;
+    const body = () => { const sum = cats.reduce((x, c) => x + (Number(c.w) || 0), 0);
+      return `<p class="mut">แบ่งคะแนนเป็นหมวดตามสัดส่วนที่โรงเรียนใช้ ระบบคิดเปอร์เซ็นต์ของแต่ละหมวดแล้วถ่วงน้ำหนักให้ ถ้าไม่แบ่ง จะรวมคะแนนดิบทุกงาน</p>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><span class="mut" style="font-size:14px">แบบสำเร็จรูป:</span>${[['none', 'ไม่แบ่งหมวด'], ['k73', 'เก็บ 70 : ปลายภาค 30'], ['k622', '60 : 20 : 20'], ['k5221', '50 : 20 : 20 : จิตพิสัย 10']].map(([k, n]) => `<button type="button" class="ghost chipb" data-pre="${k}">${n}</button>`).join('')}</div>
+        <div id="gcats">${cats.map(catRow).join('') || '<p class="mut" style="margin:10px 0">ยังไม่แบ่งหมวด (รวมคะแนนดิบ)</p>'}</div>
+        <div class="row sp"><button type="button" class="ghost" data-add="1">${ic('plus')}เพิ่มหมวด</button>${cats.length ? `<b class="${Math.abs(sum - 100) < 0.01 ? 'ok' : 'no'}">รวม ${Math.round(sum * 100) / 100}%${Math.abs(sum - 100) < 0.01 ? '' : ' (ควรเท่ากับ 100%)'}</b>` : ''}</div>
+        ${cats.filter(c => c.src !== 'att').length ? `<h3 style="margin:16px 0 6px">งานไหนอยู่หมวดไหน</h3><div class="gmap">${R.assignments.map(a => `<label><span translate="no">${esc(a.title)}</span>${sel('a' + a.id, map['a' + a.id])}</label>`).join('')}${(R.gcols || []).map(c => `<label><span translate="no">✎ ${esc(c.name)}</span>${sel('c' + c.id, c.cat)}</label>`).join('') || ''}</div>` : ''}
+        <fieldset style="margin-top:14px"><legend>เกรด</legend><label class="chk"><input type="radio" name="scale" value="th8" ${scale !== 'none' ? 'checked' : ''}> แสดงเกรด 8 ระดับ (0 – 4)</label><label class="chk"><input type="radio" name="scale" value="none" ${scale === 'none' ? 'checked' : ''}> ไม่แสดงเกรด</label></fieldset>`; };
+    const rd = () => { D.querySelector('#gbsb').innerHTML = body(); };
+    const pull = () => { D.querySelectorAll('.gcat').forEach(el => { const c = cats[+el.dataset.i]; c.name = el.querySelector('[data-f=name]').value; c.w = el.querySelector('[data-f=w]').value; const att = el.querySelector('[data-f=src]').checked; if (att) c.src = 'att'; else delete c.src; });
+      D.querySelectorAll('[data-map]').forEach(s => { const k = s.dataset.map; if (k[0] === 'a') { if (s.value) map[k] = s.value; else delete map[k]; } }); scale = D.querySelector('[name=scale]:checked')?.value || 'th8'; };
+    ask('ตั้งค่าหมวดคะแนนและเกรด', `<div id="gbsb">${body()}</div>`, 'บันทึก', async () => { pull();
+      const tmp = cats.map(c => ({ ...c, w: Number(c.w) }));
+      for (const [k, v] of Object.entries(map)) if (v !== 'x' && !tmp.some(c => c.id === v && !c.src)) delete map[k];
+      const cols = [...D.querySelectorAll('[data-map^="c"]')].map(s => [+s.dataset.map.slice(1), s.value || null]);
+      const out = await api('PUT', `/rooms/${R.id}/gb`, { cats: tmp, map, zero: cfg().zero, scale }); R.gb = out;
+      for (const [id, v] of cols) { const col = R.gcols.find(c => c.id === id); if (col && (col.cat || null) !== v) Object.assign(col, await api('PATCH', `/gcols/${id}`, { cat: v })); }
+      toast('บันทึกแล้ว', 'happy'); page(); }, 'gbset');
+    D.addEventListener('close', () => { D.onclick = null; }, { once: true });
+    D.onclick = e => { const p = e.target.closest('[data-pre]'), rm = e.target.closest('[data-rm]'), ad = e.target.closest('[data-add]'); if (!p && !rm && !ad) return; pull();
+      if (p) cats = PRESET[p.dataset.pre].map(([name, w, src], i) => ({ id: cats[i]?.id && !cats[i].src && !src ? cats[i].id : rid(), name, w, ...(src && { src }) }));
+      if (rm) cats.splice(+rm.dataset.rm, 1); if (ad) cats.push({ id: rid(), name: '', w: 0 }); rd(); if (ad) D.querySelector('.gcat:last-child input')?.focus(); };
+    D.oninput = e => { if (e.target.dataset.f === 'w') { pull(); const sum = cats.reduce((x, c) => x + (Number(c.w) || 0), 0), b = D.querySelector('#gbsb > .row.sp b'); if (b) { b.className = Math.abs(sum - 100) < 0.01 ? 'ok' : 'no'; b.textContent = `${T2('รวม')} ${Math.round(sum * 100) / 100}%${Math.abs(sum - 100) < 0.01 ? '' : ' ' + T2('(ควรเท่ากับ 100%)')}`; } } };
+    D.onchange = e => { if (e.target.dataset.f === 'src') { pull(); if (cats.filter(c => c.src === 'att').length > 1) { e.target.checked = false; pull(); toast(T2('มีหมวดคะแนนเข้าเรียนได้หมวดเดียว'), 'think'); } rd(); } };
+  };
+  const colDlg = c => { const cats = cfg().cats.filter(x => !x.src);
+    ask(c ? 'แก้ไขคอลัมน์คะแนน' : 'เพิ่มคอลัมน์คะแนน', `<p class="mut">ใช้กับคะแนนที่ไม่ได้สั่งงานในระบบ เช่น สอบกลางภาค ปลายภาค สอบปฏิบัติ หรืองานบนกระดาษ นักเรียนไม่เห็นคอลัมน์นี้เป็นงานค้าง</p>
+      <label>ชื่อคอลัมน์<input name="name" required maxlength="60" value="${esc(c?.name || '')}" placeholder="เช่น สอบกลางภาค"></label><div class="two"><label>คะแนนเต็ม<input name="max" type="number" min="1" max="1000" step="any" required value="${c?.max ?? 20}"></label>
+      ${cats.length ? `<label>หมวด<select name="cat">${cats.map(x => `<option value="${x.id}" ${c?.cat === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="x" ${c?.cat === 'x' ? 'selected' : ''}>ไม่นับคะแนน</option></select></label>` : ''}</div>
+      ${c ? `<button type="button" class="ghost no" data-do="gbColDel" data-id="${c.id}">${ic('trash')}ลบคอลัมน์นี้และคะแนนในคอลัมน์</button>` : ''}`, c ? 'บันทึก' : 'เพิ่มคอลัมน์', async v => {
+      const body = { name: v.name, max: Number(v.max), ...(v.cat !== undefined && { cat: v.cat }) };
+      if (c) Object.assign(c, await api('PATCH', `/gcols/${c.id}`, body)); else { const n = await api('POST', `/rooms/${R.id}/gcols`, body); (R.gcols ||= []).push(n); setTimeout(() => { const b = document.querySelector(`#gbt .gcb[data-gk="c${n.id}"]`); b?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, 50); }
+      toast('บันทึกแล้ว', 'happy'); page(); }); };
+  // ส่งออก Excel (.xlsx) แบบมีหัวข้อหมวด
+  const xlsx = async () => { const XL2 = await lib(), { its, cats, rows, raw } = calc(), g = cfg();
+    const groups = cats.map(c => ({ c, its: c.src === 'att' ? [] : its.filter(i => i.cat === c.id) }));
+    const h1 = ['เลขที่', 'รหัส', 'ชื่อ'], h2 = ['', '', '']; const merges = [];
+    for (const { c, its: l } of groups) { const st0 = h1.length; l.forEach((it, i) => { h1.push(i ? '' : (raw ? c.name : `${c.name} (${c.w}%)`)); h2.push(`${it.name} (${it.max})`); }); h1.push(l.length ? '' : (raw ? c.name : `${c.name} (${c.w}%)`)); h2.push(c.src === 'att' ? `${T2('เข้าเรียน')} (${c.w})` : raw ? T2('รวม') : `${T2('รวมหมวด')} (${c.w})`); if (h1.length - st0 > 1) merges.push({ s: { r: 0, c: st0 }, e: { r: 0, c: h1.length - 1 } }); }
+    h1.push(T2('รวม (%)')); h2.push(''); if (g.scale !== 'none') { h1.push(T2('เกรด')); h2.push(''); }
+    const data = rows.map(r => { const o = [r.s.no, r.s.code || '', r.s.name]; for (const { c, its: l } of groups) { for (const it of l) { const x = r.cells[it.k]; o.push(x.v != null ? x.v : x.st === 'na' ? '' : x.st === 'w' ? T2('รอตรวจ') : x.st === 'r' ? T2('ให้แก้') : x.st === 'm' ? T2('ค้าง') : ''); }
+      const p = r.per[c.id]; o.push(p.pct == null ? '' : raw ? p.earned : Math.round(p.pct * c.w * 100) / 100); }
+      o.push(r.tot == null ? '' : Math.round(r.tot * 100) / 100); if (g.scale !== 'none') o.push(r.grade === '' ? '' : Number(r.grade)); return o; });
+    const ws = XL2.utils.aoa_to_sheet([[`${T2('สมุดคะแนน')} ${R.name}${R.subject ? ' · ' + R.subject : ''}`], [`${T2('ข้อมูล ณ')} ${th(now())}`], [], h1, h2, ...data]);
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }, ...merges.map(m => ({ s: { r: m.s.r + 3, c: m.s.c }, e: { r: m.e.r + 3, c: m.e.c } }))];
+    ws['!cols'] = h2.map((x, i) => ({ wch: i === 2 ? 28 : i < 2 ? 8 : Math.min(24, Math.max(8, String(x).length + 2)) })); ws['!freeze'] = { xSplit: 3, ySplit: 5 };
+    const wb = XL2.utils.book_new(); XL2.utils.book_append_sheet(wb, ws, T2('คะแนน').slice(0, 31));
+    XL2.writeFile(wb, `${T2('สมุดคะแนน')} ${R.name.replace(/[\\/:*?"<>|]/g, '-')}.xlsx`); toast(T2('ดาวน์โหลดแล้ว'), 'happy'); };
+  return { page, setDlg, colDlg, xlsx, calc, refresh };
+})();
+Object.assign(X, { gbSet: () => GB.setDlg(), gbCol: () => GB.colDlg(), gbXlsx: () => GB.xlsx(), gbPrint: () => print(),
+  gbColDel: d => { const c = R.gcols.find(x => x.id === +d.id); return ask('ลบคอลัมน์คะแนน?', `<p>ลบ “${esc(c?.name || '')}” และคะแนนทุกคนในคอลัมน์นี้ กู้คืนไม่ได้</p>`, 'ลบ', async () => { await api('DELETE', `/gcols/${d.id}`); R.gcols = R.gcols.filter(x => x.id !== +d.id); R.gscores = (R.gscores || []).filter(([x]) => x !== +d.id); toast('ลบแล้ว'); GB.page(); }); } });
 
 }

@@ -86,13 +86,25 @@
 @keyframes ks-fall{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(60px)}}
 @keyframes ks-burst{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(540deg)}}
 @media (prefers-reduced-motion:reduce){.ks *,.ks{animation:none!important;transition:none!important}}
-.ks-buddy{position:fixed;z-index:30;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:6px;pointer-events:none}
+.ks-buddy{position:fixed;z-index:30;right:max(10px,env(safe-area-inset-right));bottom:calc(var(--bnav-h,0px) + max(10px,env(safe-area-inset-bottom)));transition:opacity .2s,transform .25s cubic-bezier(.3,1.3,.5,1);display:flex;align-items:flex-end;gap:6px;pointer-events:none}
 .ks-buddy .ks{--w:74px;pointer-events:auto;filter:drop-shadow(0 8px 12px rgba(3,60,110,.3))}
 .ks-buddy .ks-say{left:auto;right:84px;top:auto;bottom:62%;transform:translateY(0) scale(.6);transform-origin:100% 100%;white-space:normal;width:max-content;max-width:min(260px,calc(100vw - 110px));pointer-events:auto}
 .ks-buddy .ks-say.on{transform:none}
 .ks-buddy .ks-say::after{left:auto;right:-14px;bottom:14px;margin:0;border:8px solid transparent;border-right:0;border-left-color:#fff}
 .ks-buddy .ks-say .h{display:block;font-size:13px;color:#0369a1;margin-bottom:2px}
 @media(max-width:600px){.ks-buddy .ks{--w:60px}.ks-buddy .ks-say{right:66px;font-size:14px}}
+.ks-min{position:absolute;z-index:6;left:-8px;top:-4px;width:44px;height:44px;border:0;background:none;padding:0;cursor:pointer;pointer-events:auto;display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
+.ks-min i{width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.96);box-shadow:0 2px 8px rgba(3,60,110,.28),inset 0 0 0 1px #d6e4f2;display:grid;place-items:center;color:#475569;font:700 16px/1 system-ui;transition:transform .15s}
+.ks-min:hover i,.ks-min:focus-visible i{transform:scale(1.12);color:#0369a1}.ks-min:focus-visible{outline:none}.ks-min:focus-visible i{box-shadow:0 0 0 3px #0ea5e9}
+.ks-chip{display:none;pointer-events:auto;position:relative;width:52px;height:52px;border-radius:50%;border:0;padding:0;cursor:pointer;background:linear-gradient(160deg,#fff,#e6f4fd);box-shadow:0 8px 20px -6px rgba(3,60,110,.45),inset 0 0 0 2px #fff,0 0 0 1px #cfe3f4;-webkit-tap-highlight-color:transparent;animation:ks-pop .35s cubic-bezier(.3,1.5,.5,1)}
+.ks-chip img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.ks-chip:focus-visible{outline:3px solid #0ea5e9;outline-offset:2px}
+.ks-chip .ks-x{position:absolute;right:-12px;top:-12px;width:36px;height:36px;display:grid;place-items:center}
+.ks-chip .ks-x i{width:20px;height:20px;border-radius:50%;background:#475569;color:#fff;font:700 12px/20px system-ui;text-align:center;font-style:normal;box-shadow:0 0 0 2px #fff}
+.ks-buddy.mini .ks,.ks-buddy.mini .ks-min{display:none}.ks-buddy.mini .ks-chip{display:block}
+.ks-buddy.off{display:none}
+@keyframes ks-pop{from{transform:scale(.4);opacity:0}}
+@media(prefers-reduced-motion:reduce){.ks-chip{animation:none}}
 `;
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
   const fxShape = {
@@ -203,8 +215,23 @@
     buddy(tips = []) {
       if (buddy) return buddy; const wrap = document.createElement('div'); wrap.className = 'ks-buddy';
       let i = 0; const k = make({ size: 74, onTap: () => { const t = Kham.tips[i++ % Math.max(1, Kham.tips.length)]; k.react(t?.[1] || TAP[i % TAP.length], t ? `<span class="h">น้องคำแสดแนะนำ</span>${t[0]}` : null, 0); k.say(t ? `<span class="h">น้องคำแสดแนะนำ</span>${t[0]}` : 'แตะฉันเพื่อดูคำแนะนำนะ', 6000); } });
-      wrap.append(k.el); document.body.append(wrap); Kham.tips = tips; buddy = k; return k;
+      const T = x => window.I18N?.t ? I18N.t(x) : x;
+      const mn = document.createElement('button'); mn.type = 'button'; mn.className = 'ks-min'; mn.innerHTML = '<i aria-hidden="true">–</i>';
+      const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'ks-chip'; chip.innerHTML = '<img src="/face.png" alt=""><span class="ks-x" role="button" tabindex="0"><i aria-hidden="true">×</i></span>';
+      const lab = () => { mn.setAttribute('aria-label', T('ย่อน้องคำแสด')); mn.title = T('ย่อน้องคำแสด'); chip.setAttribute('aria-label', T('แสดงน้องคำแสด')); chip.querySelector('.ks-x').setAttribute('aria-label', T('ซ่อนน้องคำแสด')); };
+      mn.onclick = e => { e.stopPropagation(); Kham.buddyMode('mini'); chip.focus({ preventScroll: true }); };
+      chip.onclick = e => { if (e.target.closest('.ks-x')) { e.stopPropagation(); Kham.buddyMode('off'); return; } Kham.buddyMode('full'); };
+      chip.querySelector('.ks-x').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); Kham.buddyMode('off'); } };
+      wrap.append(mn, k.el, chip); document.body.append(wrap); Kham.tips = tips; buddy = k; Kham._wrap = wrap; lab(); Kham._lab = lab;
+      const say = k.say; k.say = (...x) => (Kham.buddyMode() === 'full' ? say(...x) : undefined);
+      Kham.buddyMode(Kham.buddyMode(), true); return k;
     },
+    // ย่อ/ซ่อนตัวช่วยมุมจอ จำไว้ในเครื่อง: full | mini | off
+    buddyMode(m, quiet) { let cur; try { cur = localStorage.getItem('ks_buddy') || 'full'; } catch { cur = 'full'; }
+      if (m === undefined) return cur; if (!['full', 'mini', 'off'].includes(m)) m = 'full';
+      try { localStorage.setItem('ks_buddy', m); } catch {}
+      const w = Kham._wrap; if (w) { w.classList.toggle('mini', m === 'mini'); w.classList.toggle('off', m === 'off'); Kham._lab?.(); }
+      if (!quiet && m !== cur) document.dispatchEvent(new CustomEvent('ks-buddy', { detail: m })); return m; },
     tips: [],
   };
   window.Kham = Kham;

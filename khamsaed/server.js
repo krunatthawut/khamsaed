@@ -116,9 +116,11 @@ export function createApp(env = process.env) {
   CREATE TABLE IF NOT EXISTS pushsubs(id INTEGER PRIMARY KEY, who TEXT NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, teacher_id INT REFERENCES teachers ON DELETE CASCADE, student_id INT REFERENCES students ON DELETE CASCADE, at INT, fails INT DEFAULT 0, UNIQUE(endpoint,who));
   CREATE TABLE IF NOT EXISTS reminded(assignment_id INT NOT NULL REFERENCES assignments ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, PRIMARY KEY(assignment_id,student_id));
   CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+  CREATE TABLE IF NOT EXISTS gcols(id INTEGER PRIMARY KEY, room_id INT NOT NULL REFERENCES rooms ON DELETE CASCADE, name TEXT, max REAL, cat TEXT, pos INT DEFAULT 0, at TEXT);
+  CREATE TABLE IF NOT EXISTS gscores(col_id INT NOT NULL REFERENCES gcols ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students ON DELETE CASCADE, score REAL, PRIMARY KEY(col_id,student_id));
   CREATE TABLE IF NOT EXISTS boards(room_id INTEGER PRIMARY KEY REFERENCES rooms ON DELETE CASCADE, ink TEXT, media TEXT, disk TEXT, at INT);
   CREATE INDEX IF NOT EXISTS ch1 ON chat(room_id,id); CREATE INDEX IF NOT EXISTS pr1 ON praises(student_id); CREATE INDEX IF NOT EXISTS ku1 ON kudos(to_id); CREATE INDEX IF NOT EXISTS ku2 ON kudos(room_id,at); CREATE INDEX IF NOT EXISTS hp1 ON helps(room_id); CREATE INDEX IF NOT EXISTS pl1 ON plants(room_id);`);
-  for (const m of ['ALTER TABLE assignments ADD COLUMN rubric TEXT', 'ALTER TABLE assignments ADD COLUMN gset_id INT', 'ALTER TABLE subs ADD COLUMN rubric TEXT', 'ALTER TABLE rooms ADD COLUMN bcfg TEXT', 'ALTER TABLE teachers ADD COLUMN line_uid TEXT', 'ALTER TABLE teachers ADD COLUMN line_code TEXT', 'ALTER TABLE teachers ADD COLUMN look TEXT', 'ALTER TABLE rooms ADD COLUMN bot_cmds TEXT', 'ALTER TABLE rooms ADD COLUMN layout TEXT', 'ALTER TABLE rooms ADD COLUMN theme TEXT', 'ALTER TABLE rooms ADD COLUMN decor TEXT', 'ALTER TABLE students ADD COLUMN look TEXT', "ALTER TABLE moods ADD COLUMN vis TEXT DEFAULT 'teacher'", 'ALTER TABLE moods ADD COLUMN share TEXT', 'ALTER TABLE rooms ADD COLUMN fr_n INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN fr_xp INT DEFAULT 10', 'ALTER TABLE rooms ADD COLUMN vr_p INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN vr_xp INT DEFAULT 8', 'ALTER TABLE rooms ADD COLUMN streak_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN gold_until INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN gold_x INT DEFAULT 2', 'ALTER TABLE rooms ADD COLUMN star_id INT', 'ALTER TABLE rooms ADD COLUMN star_note TEXT', 'ALTER TABLE rooms ADD COLUMN star_at TEXT', 'ALTER TABLE rooms ADD COLUMN chat_on INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN world_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN kudos_on INT DEFAULT 1']) try { db.exec(m); } catch {}
+  for (const m of ['ALTER TABLE rooms ADD COLUMN gb TEXT', 'ALTER TABLE assignments ADD COLUMN rubric TEXT', 'ALTER TABLE assignments ADD COLUMN gset_id INT', 'ALTER TABLE subs ADD COLUMN rubric TEXT', 'ALTER TABLE rooms ADD COLUMN bcfg TEXT', 'ALTER TABLE teachers ADD COLUMN line_uid TEXT', 'ALTER TABLE teachers ADD COLUMN line_code TEXT', 'ALTER TABLE teachers ADD COLUMN look TEXT', 'ALTER TABLE rooms ADD COLUMN bot_cmds TEXT', 'ALTER TABLE rooms ADD COLUMN layout TEXT', 'ALTER TABLE rooms ADD COLUMN theme TEXT', 'ALTER TABLE rooms ADD COLUMN decor TEXT', 'ALTER TABLE students ADD COLUMN look TEXT', "ALTER TABLE moods ADD COLUMN vis TEXT DEFAULT 'teacher'", 'ALTER TABLE moods ADD COLUMN share TEXT', 'ALTER TABLE rooms ADD COLUMN fr_n INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN fr_xp INT DEFAULT 10', 'ALTER TABLE rooms ADD COLUMN vr_p INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN vr_xp INT DEFAULT 8', 'ALTER TABLE rooms ADD COLUMN streak_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN gold_until INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN gold_x INT DEFAULT 2', 'ALTER TABLE rooms ADD COLUMN star_id INT', 'ALTER TABLE rooms ADD COLUMN star_note TEXT', 'ALTER TABLE rooms ADD COLUMN star_at TEXT', 'ALTER TABLE rooms ADD COLUMN chat_on INT DEFAULT 0', 'ALTER TABLE rooms ADD COLUMN world_on INT DEFAULT 1', 'ALTER TABLE rooms ADD COLUMN kudos_on INT DEFAULT 1']) try { db.exec(m); } catch {}
   for (const { id } of db.prepare('SELECT id FROM rooms WHERE key IS NULL').all()) db.prepare('UPDATE rooms SET key=? WHERE id=?').run(rnd(12), id);
   const cache = new Map();
   const q = s => { let p = cache.get(s); if (!p) cache.set(s, p = db.prepare(s)); return p; };
@@ -427,10 +429,13 @@ export function createApp(env = process.env) {
       if (!r.ok) throw Object.assign(new Error(`Drive upload ${r.status}`), { status: r.status, drive: 1 }); return await r.json();
     } catch (e) { if (again && e.status === 404) { run('DELETE FROM gfolders WHERE teacher_id=?', t.id); return gUpload(t, where, name, mime, buf, false); } throw e; }
   };
-  const gSend = async (res, t, f) => {
-    let r; try { r = await gReq(t, `${cfg.gApi}/drive/v3/files/${encodeURIComponent(f.drive_id)}?alt=media`, { long: 1 }); } catch (e) { bad(e.status === 404 ? 'ไม่พบไฟล์ใน Google Drive ของครู ไฟล์อาจถูกลบหรือย้ายไปแล้ว' : 'เปิดไฟล์จาก Google Drive ไม่ได้ ลองใหม่อีกครั้ง', 404); }
-    const inline = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'].includes(f.mime);
-    res.writeHead(200, { 'content-type': inline ? f.mime : 'application/octet-stream', 'cache-control': 'private, max-age=3600', 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`, ...(r.headers.get('content-length') && { 'content-length': r.headers.get('content-length') }) });
+  // ชนิดไฟล์ที่เปิดดูในเบราว์เซอร์ได้เลย (รูป PDF วิดีโอ เสียง) ที่เหลือให้ดาวน์โหลด
+  const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf|video\/(mp4|webm|quicktime|ogg)|audio\/(mpeg|mp4|aac|ogg|wav|x-m4a|webm))$/;
+  const gSend = async (res, t, f, req) => {
+    const range = INLINE.test(f.mime) && /^bytes=\d*-\d*$/.test(req?.headers.range || '') ? req.headers.range : null;
+    let r; try { r = await gReq(t, `${cfg.gApi}/drive/v3/files/${encodeURIComponent(f.drive_id)}?alt=media`, { long: 1, ...(range && { headers: { range } }) }); } catch (e) { bad(e.status === 404 ? 'ไม่พบไฟล์ใน Google Drive ของครู ไฟล์อาจถูกลบหรือย้ายไปแล้ว' : 'เปิดไฟล์จาก Google Drive ไม่ได้ ลองใหม่อีกครั้ง', 404); }
+    const inline = INLINE.test(f.mime), h = k => r.headers.get(k);
+    res.writeHead(r.status === 206 ? 206 : 200, { 'content-type': inline ? f.mime : 'application/octet-stream', 'cache-control': 'private, max-age=3600', 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`, ...(inline && { 'accept-ranges': 'bytes' }), ...(h('content-length') && { 'content-length': h('content-length') }), ...(h('content-range') && { 'content-range': h('content-range') }) });
     Readable.fromWeb(r.body).on('error', () => res.destroy()).pipe(res);
   };
   const roomFor = (st, a) => {
@@ -592,11 +597,14 @@ export function createApp(env = process.env) {
       posts: all('SELECT * FROM posts WHERE room_id=? ORDER BY pinned DESC, id DESC', r.id).map(x => ({ ...x, materials: all('SELECT id,kind,url,name,mime,size,drive_link FROM materials WHERE post_id=?', x.id) })),
       assignments: all('SELECT * FROM assignments WHERE room_id=? ORDER BY due DESC', r.id).map(a => ({ ...a, rubric: rubOf(a), who: a.assign_all === 0 ? all('SELECT student_id FROM assignees WHERE assignment_id=?', a.id).map(x => x.student_id) : null, materials: all('SELECT id,kind,url,name,mime,size,drive_link FROM materials WHERE assignment_id=?', a.id), folder: one(`SELECT fid FROM gfolders WHERE teacher_id=? AND k=?`, t.id, 'a' + a.id)?.fid || null, text: remindText(r, a), news: newText(a, r) })),
       gsets: all('SELECT * FROM gsets WHERE room_id=? ORDER BY id DESC', r.id).map(gsetOut),
+      gb: gbOf(r), gcols: all('SELECT id,name,max,cat,pos FROM gcols WHERE room_id=? ORDER BY pos,id', r.id),
+      gscores: all('SELECT g.col_id c,g.student_id s,g.score FROM gscores g JOIN gcols c ON c.id=g.col_id WHERE c.room_id=?', r.id).map(x => [x.c, x.s, x.score]),
+      attsum: Object.fromEntries(all(`SELECT student_id s,sum(status='p') p,sum(status='l') l,sum(status='s') x,sum(status='a') a FROM attendance WHERE room_id=? GROUP BY student_id`, r.id).map(x => [x.s, [x.p, x.l, x.x, x.a]])),
       hist: all(`SELECT h.assignment_id a,h.student_id s,sum(h.kind IN ('turnin','done')) n,sum(h.kind='unsubmit') u,max(CASE WHEN h.kind IN ('turnin','done') AND h.note='late' THEN 1 ELSE 0 END) l FROM subhist h JOIN assignments x ON x.id=h.assignment_id WHERE x.room_id=? GROUP BY h.assignment_id,h.student_id`, r.id).map(x => [x.a, x.s, x.n, x.u, x.l]),
       cms: all(`SELECT c.assignment_id a,c.student_id s,count(*) n,sum(c.by='s' AND c.seen=0) u FROM comments c JOIN assignments x ON x.id=c.assignment_id WHERE x.room_id=? GROUP BY c.assignment_id,c.student_id`, r.id).map(x => [x.a, x.s, x.n, x.u || 0]),
       editing: all(`SELECT b.assignment_id a,b.student_id s FROM subs b JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status='draft'`, r.id).map(x => [x.a, x.s]),
       subs: all(`SELECT b.id,b.assignment_id a,b.student_id s,b.status,b.score,b.at,b.text,b.links,b.feedback,b.mark,b.rubric FROM subs b JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status<>'draft'`, r.id),
-      files: all(`SELECT f.id,f.sub_id,f.name,f.mime,f.drive_link FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status<>'draft'`, r.id),
+      files: all(`SELECT f.id,f.sub_id,f.name,f.mime,f.size,f.drive_link,f.drive_id IS NOT NULL d FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=? AND b.status<>'draft'`, r.id),
       outbox: all(`SELECT o.id,o.kind,o.at,o.push_at,o.state,o.via,o.sent_at,o.err,a.title FROM outbox o JOIN assignments a ON a.id=o.assignment_id WHERE o.room_id=? AND o.state<>'skip' ORDER BY coalesce(o.sent_at,o.at) DESC LIMIT 40`, r.id) };
   }, T);
   on('PATCH', '/api/rooms/:n', ({ t, p, b }) => {
@@ -680,6 +688,70 @@ export function createApp(env = process.env) {
     const x = one('SELECT * FROM qr WHERE id=? AND exp>?', String(b.id), ms()); if (!x || ![0, 1, 2].some(i => same(qrTok(x.secret, step() - i), String(b.tok)))) bad('QR หมดอายุแล้ว สแกนใหม่อีกครั้ง');
     const s = (cookies(req).stu || '').split('.').map(k => one('SELECT * FROM students WHERE key=? AND room_id=?', k, x.room_id)).find(Boolean); if (!s) bad('เครื่องนี้ยังไม่รู้จักหนู เปิดลิงก์ส่งงานของห้องแล้วใส่รหัสประจำตัวก่อน แล้วสแกนใหม่');
     run(`INSERT INTO attendance VALUES(?,?,?,'p') ON CONFLICT DO NOTHING`, x.room_id, x.date, s.id); return { name: s.name, no: s.no };
+  });
+  // ===== สมุดคะแนนรวมทั้งเทอม =====
+  const GB0 = { cats: [], map: {}, zero: 1, scale: 'th8' };
+  function gbOf(r) { try { return { ...GB0, ...JSON.parse(r.gb || '{}') }; } catch { return { ...GB0 }; } }
+  on('PUT', '/api/rooms/:n/gb', ({ t, p, b }) => {
+    const r = myRoom(t, p[0]), ids = new Set();
+    const cats = (Array.isArray(b.cats) ? b.cats : []).slice(0, 12).map((c, i) => { const id = /^[a-z0-9]{1,8}$/.test(c?.id) && !ids.has(c.id) ? c.id : 'c' + rnd(4).toLowerCase().replace(/[^a-z0-9]/g, 'x'); ids.add(id);
+      const w = Number(c?.w); if (!(w >= 0 && w <= 100)) bad(`น้ำหนักหมวดที่ ${i + 1} ต้องอยู่ระหว่าง 0 ถึง 100`); return { id, name: str(c?.name, 40, `ชื่อหมวดที่ ${i + 1}`), w, ...(c?.src === 'att' && { src: 'att' }) }; });
+    if (cats.filter(c => c.src === 'att').length > 1) bad('มีหมวดคะแนนเข้าเรียนได้หมวดเดียว');
+    const okA = new Set(all('SELECT id FROM assignments WHERE room_id=?', r.id).map(x => 'a' + x.id)), okC = new Set([...cats.filter(c => !c.src).map(c => c.id), 'x']), map = {};
+    for (const [k, v] of Object.entries(b.map && typeof b.map === 'object' ? b.map : {})) if (okA.has(k) && okC.has(v)) map[k] = v;
+    const gb = { cats, map, zero: b.zero ? 1 : 0, scale: b.scale === 'none' ? 'none' : 'th8' };
+    tx(() => { run('UPDATE rooms SET gb=? WHERE id=?', JSON.stringify(gb), r.id); for (const c of all('SELECT id,cat FROM gcols WHERE room_id=?', r.id)) if (c.cat && !okC.has(c.cat)) run('UPDATE gcols SET cat=NULL WHERE id=?', c.id); });
+    tpub(r.id, { t: 'gb' }); return gb;
+  }, W);
+  const myCol = (t, id) => one('SELECT c.* FROM gcols c JOIN rooms r ON r.id=c.room_id WHERE c.id=? AND r.teacher_id=?', Number(id), t.id) || bad('ไม่พบคอลัมน์คะแนนนี้', 404);
+  const colIn = (b, r) => { const max = Number(b.max); if (!(max > 0 && max <= 1000)) bad('คะแนนเต็มต้องอยู่ระหว่าง 1 ถึง 1000');
+    const cat = b.cat == null || b.cat === '' ? null : gbOf(r).cats.some(c => c.id === b.cat && !c.src) || b.cat === 'x' ? b.cat : bad('ไม่พบหมวดคะแนนนี้'); return { name: str(b.name, 60, 'ชื่อคอลัมน์'), max, cat }; };
+  on('POST', '/api/rooms/:n/gcols', ({ t, p, b }) => { const r = myRoom(t, p[0]), c = colIn(b, r);
+    if (one('SELECT count(*) n FROM gcols WHERE room_id=?', r.id).n >= 60) bad('เพิ่มคอลัมน์คะแนนได้สูงสุด 60 คอลัมน์ต่อห้อง');
+    const id = Number(run('INSERT INTO gcols(room_id,name,max,cat,pos,at) VALUES(?,?,?,?,(SELECT coalesce(max(pos),0)+1 FROM gcols WHERE room_id=?),?)', r.id, c.name, c.max, c.cat, r.id, now()).lastInsertRowid);
+    tpub(r.id, { t: 'gb' }); return one('SELECT id,name,max,cat,pos FROM gcols WHERE id=?', id); }, W);
+  on('PATCH', '/api/gcols/:n', ({ t, p, b }) => { const c0 = myCol(t, p[0]), r = one('SELECT * FROM rooms WHERE id=?', c0.room_id), c = colIn({ name: c0.name, max: c0.max, cat: c0.cat, ...b }, r);
+    const over = one('SELECT max(score) m FROM gscores WHERE col_id=?', c0.id).m; if (over != null && over > c.max) bad(`มีคะแนนที่บันทึกไว้แล้วสูงสุด ${over} คะแนนเต็มต้องไม่น้อยกว่านี้`);
+    run('UPDATE gcols SET name=?,max=?,cat=? WHERE id=?', c.name, c.max, c.cat, c0.id); tpub(r.id, { t: 'gb' }); return one('SELECT id,name,max,cat,pos FROM gcols WHERE id=?', c0.id); }, W);
+  on('DELETE', '/api/gcols/:n', ({ t, p }) => { const c = myCol(t, p[0]); run('DELETE FROM gcols WHERE id=?', c.id); tpub(c.room_id, { t: 'gb' }); return {}; }, W);
+  // ใส่คะแนนทีละช่องจากสมุดคะแนน (เงียบ ไม่ล้างความเห็นเดิม)
+  on('PUT', '/api/rooms/:n/gscore', ({ t, p, b }) => tx(() => {
+    const r = myRoom(t, p[0]), s0 = mySt(t, b.student); if (s0.room_id !== r.id) bad('ไม่พบนักเรียน', 404);
+    const sc = b.score === '' || b.score == null ? null : Number(b.score);
+    if (b.col) { const c = myCol(t, b.col); if (c.room_id !== r.id) bad('ไม่พบคอลัมน์คะแนนนี้', 404); if (sc !== null && !(sc >= 0 && sc <= c.max)) bad(`คะแนนต้องอยู่ระหว่าง 0 ถึง ${c.max}`);
+      if (sc === null) run('DELETE FROM gscores WHERE col_id=? AND student_id=?', c.id, s0.id); else run('INSERT INTO gscores VALUES(?,?,?) ON CONFLICT(col_id,student_id) DO UPDATE SET score=excluded.score', c.id, s0.id, sc);
+      tpub(r.id, { t: 'gb' }); return { col: c.id, student: s0.id, score: sc }; }
+    const a = myA(t, b.a); if (a.room_id !== r.id) bad('ไม่พบงานนี้', 404); if (sc !== null && !(sc >= 0 && sc <= a.max)) bad(`คะแนนต้องอยู่ระหว่าง 0 ถึง ${a.max}`);
+    if (a.assign_all === 0 && !one('SELECT 1 FROM assignees WHERE assignment_id=? AND student_id=?', a.id, s0.id)) bad('นักเรียนคนนี้ไม่ได้รับมอบหมายงานนี้');
+    const g = grp(s0, a), cur = one('SELECT * FROM subs WHERE assignment_id=? AND student_id=?', a.id, g.rep.id);
+    if (cur?.status === 'draft') bad(`${s0.no}. ${s0.name} ยกเลิกการส่งงานนี้แล้ว กำลังแก้ไข รอให้นักเรียนกดส่งอีกครั้งก่อนตรวจ`, 409);
+    if (sc === null) { if (!cur || cur.status !== 'graded') return { a: a.id, student: s0.id, score: null };
+      const empty = !cur.text && !cur.links && !cur.mark && !one('SELECT 1 FROM files WHERE sub_id=?', cur.id);
+      for (const id of g.ids) { if (empty) run('DELETE FROM subs WHERE assignment_id=? AND student_id=?', a.id, id); else run(`UPDATE subs SET status='sent',score=NULL WHERE assignment_id=? AND student_id=?`, a.id, id); hist(a, id, empty ? 'deleted' : 'received', 't'); }
+      subEv(s0, a, 'grade'); return { a: a.id, student: s0.id, score: null }; }
+    const first = cur?.status !== 'graded';
+    for (const id of g.ids) { run(`INSERT INTO subs(assignment_id,student_id,status,score,at) VALUES(?,?,'graded',?,?) ON CONFLICT(assignment_id,student_id) DO UPDATE SET status='graded',score=excluded.score`, a.id, id, sc, now()); hist(a, id, 'graded', 't', sc); }
+    subEv(s0, a, 'grade');
+    if (first) { spub(g.ids, { t: 'sub', a: a.id, kind: 'graded', title: a.title }); pushTo({ students: g.ids }, { title: '✅ ครูตรวจงานแล้ว', body: `“${clip(a.title, 70)}” ตรวจเรียบร้อยแล้ว`, tag: 'g' + a.id, url: '/s' }); }
+    return { a: a.id, student: s0.id, score: sc };
+  }), W);
+  // ภาพตัวอย่างไฟล์ใน Google Drive (PDF, Word, PowerPoint, วิดีโอ) เก็บแคชไว้ในเครื่อง
+  const thumbs = path.join(cfg.dir, 'thumbs'); fs.mkdirSync(thumbs, { recursive: true });
+  on('GET', '/thumb/:n', async ({ p, req, res, url }) => {
+    const f = one('SELECT f.*,b.student_id,b.assignment_id,r.teacher_id FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id JOIN rooms r ON r.id=a.room_id WHERE f.id=?', Number(p[0])), k = url.searchParams.get('k'), ks = k && one('SELECT id FROM students WHERE key=?', k)?.id;
+    if (!f || !(getT(req)?.id === f.teacher_id || (ks && (ks === f.student_id || groupIds(one('SELECT * FROM assignments WHERE id=?', f.assignment_id), ks).includes(f.student_id))))) bad('ไม่พบไฟล์', 404);
+    if (!f.drive_id) bad('ไม่มีภาพตัวอย่าง', 404);
+    const fp = path.join(thumbs, sha(f.drive_id).slice(0, 32) + '.jpg'), out = buf => { res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=86400' }); res.end(buf); };
+    try { return out(fs.readFileSync(fp)); } catch {}
+    const t = one('SELECT * FROM teachers WHERE id=?', f.teacher_id); if (!driveOn(t)) bad('ไม่มีภาพตัวอย่าง', 404);
+    limit('th' + f.teacher_id, 300, 36e5);
+    let buf; try { const j = await (await gReq(t, `${cfg.gApi}/drive/v3/files/${encodeURIComponent(f.drive_id)}?fields=thumbnailLink`)).json();
+      if (!j.thumbnailLink) bad('ไม่มีภาพตัวอย่าง', 404);
+      const u = new URL(j.thumbnailLink); if (!/(^|\.)(googleusercontent\.com|google\.com)$/.test(u.hostname) && !(cfg.gApi.startsWith('http://') && u.origin === new URL(cfg.gApi).origin)) bad('ไม่มีภาพตัวอย่าง', 404);
+      const r = await gReq(t, j.thumbnailLink.replace(/=s\d+$/, '=s640')); if (!/^image\//.test(r.headers.get('content-type') || '')) bad('ไม่มีภาพตัวอย่าง', 404);
+      buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 3e6) bad('ไม่มีภาพตัวอย่าง', 404);
+    } catch (e) { if (e instanceof Err) throw e; bad('ไม่มีภาพตัวอย่าง', 404); }
+    try { fs.writeFileSync(fp, buf); } catch {} out(buf);
   });
   on('GET', '/api/rooms/:n/export.csv', ({ t, p, res }) => {
     const r = myRoom(t, p[0]), as = all('SELECT * FROM assignments WHERE room_id=? ORDER BY due', r.id), m = new Map(all('SELECT b.* FROM subs b JOIN assignments a ON a.id=b.assignment_id WHERE a.room_id=?', r.id).map(b => [b.assignment_id + '_' + b.student_id, b]));
@@ -971,18 +1043,22 @@ export function createApp(env = process.env) {
   on('GET', '/m/:n', ({ p, req, res, url }) => {
     const f = one('SELECT m.*,r.id room_id,coalesce(a.assign_all,1) assign_all,m.teacher_id FROM materials m LEFT JOIN assignments a ON a.id=m.assignment_id LEFT JOIN posts po ON po.id=m.post_id LEFT JOIN rooms r ON r.id=coalesce(a.room_id,po.room_id) WHERE m.id=? AND (m.disk IS NOT NULL OR m.drive_id IS NOT NULL)', Number(p[0])), k = url.searchParams.get('k'), st = k && one('SELECT * FROM students WHERE key=?', k);
     if (!f || !(getT(req)?.id === f.teacher_id || (st && f.room_id && st.room_id === f.room_id && (f.assign_all !== 0 || one('SELECT 1 FROM assignees WHERE assignment_id=? AND student_id=?', f.assignment_id, st.id))))) bad('ไม่พบไฟล์', 404);
-    return f.drive_id ? gSend(res, one('SELECT * FROM teachers WHERE id=?', f.teacher_id), f) : send(res, f);
+    return f.drive_id ? gSend(res, one('SELECT * FROM teachers WHERE id=?', f.teacher_id), f, req) : send(res, f, req);
   });
   on('GET', '/file/:n', ({ p, req, res, url }) => {
     const f = one('SELECT f.*,b.student_id,b.assignment_id,r.teacher_id FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id JOIN rooms r ON r.id=a.room_id WHERE f.id=?', Number(p[0])), k = url.searchParams.get('k'), ks = k && one('SELECT id FROM students WHERE key=?', k)?.id;
     if (!f || !(getT(req)?.id === f.teacher_id || (ks && (ks === f.student_id || groupIds(one('SELECT * FROM assignments WHERE id=?', f.assignment_id), ks).includes(f.student_id))))) bad('ไม่พบไฟล์', 404);
-    return f.drive_id ? gSend(res, one('SELECT * FROM teachers WHERE id=?', f.teacher_id), f) : send(res, f);
+    return f.drive_id ? gSend(res, one('SELECT * FROM teachers WHERE id=?', f.teacher_id), f, req) : send(res, f, req);
   });
-  function send(res, f) { const inline = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'].includes(f.mime), st = fs.createReadStream(path.join(files, f.disk));
-    st.once('error', () => { if (!res.headersSent) res.writeHead(404); res.end(); }); st.once('open', () => { res.writeHead(200, { 'content-type': inline ? f.mime : 'application/octet-stream', 'content-length': f.size, 'cache-control': 'private, max-age=3600', 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}` }); st.pipe(res); }); }
-  const mime = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', webmanifest: 'application/manifest+json' };
-  const page = (res, f) => { const p = path.join(DIR, 'public', f); res.writeHead(200, { 'content-type': mime[f.split('.').pop()], 'cache-control': /\.(png|jpg|webp)$/.test(f) ? 'public, max-age=86400' : 'no-cache' }); res.end(fs.readFileSync(p)); };
-  const pages = { '/': 'index.html', '/app': 'app.html', '/privacy': 'privacy.html', '/terms': 'terms.html', '/s': 'student.html', '/student': 'student.html', '/world': 'world.html' }, assets = new Set(fs.readdirSync(path.join(DIR, 'public'), { recursive: true }).map(f => f.split(path.sep).join('/')).filter(f => /\.(js|css|png|jpg|webp|webmanifest)$/.test(f)));
+  function send(res, f, req) { const inline = INLINE.test(f.mime), m = inline && /^bytes=(\d*)-(\d*)$/.exec(req?.headers.range || '');
+    let a = 0, z = f.size - 1, part = false;
+    if (m && (m[1] || m[2])) { if (m[1]) { a = Number(m[1]); if (m[2]) z = Math.min(z, Number(m[2])); } else a = Math.max(0, f.size - Number(m[2]));
+      if (a > z || a >= f.size) { res.writeHead(416, { 'content-range': `bytes */${f.size}` }); return res.end(); } part = true; }
+    const st = fs.createReadStream(path.join(files, f.disk), f.size ? { start: a, end: z } : {});
+    st.once('error', () => { if (!res.headersSent) res.writeHead(404); res.end(); }); st.once('open', () => { res.writeHead(part ? 206 : 200, { 'content-type': inline ? f.mime : 'application/octet-stream', 'content-length': part ? z - a + 1 : f.size, 'cache-control': 'private, max-age=3600', 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`, ...(inline && { 'accept-ranges': 'bytes' }), ...(part && { 'content-range': `bytes ${a}-${z}/${f.size}` }) }); st.pipe(res); }); }
+  const mime = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', webmanifest: 'application/manifest+json' };
+  const page = (res, f) => { const p = path.join(DIR, 'public', f); res.writeHead(200, { 'content-type': mime[f.split('.').pop()], 'cache-control': /\.(png|jpg|webp)$/.test(f) ? 'public, max-age=86400' : f.startsWith('vendor/') ? 'public, max-age=604800' : 'no-cache' }); res.end(fs.readFileSync(p)); };
+  const pages = { '/': 'index.html', '/app': 'app.html', '/privacy': 'privacy.html', '/terms': 'terms.html', '/s': 'student.html', '/student': 'student.html', '/world': 'world.html' }, assets = new Set(fs.readdirSync(path.join(DIR, 'public'), { recursive: true }).map(f => f.split(path.sep).join('/')).filter(f => /\.(m?js|css|png|jpg|webp|webmanifest)$/.test(f)));
 
   // ---------- พรีวิวลิงก์ผลงาน (ดึงภาพปกของหน้าเว็บ แบบปลอดภัย ไม่เข้าเครือข่ายภายใน) ----------
   const privIp = ip => { if (net.isIPv4(ip)) { const [a, b] = ip.split('.').map(Number); return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224; }
@@ -1250,7 +1326,7 @@ export function createApp(env = process.env) {
   on('POST', '/api/rooms/:n/w/look', ({ t, p, b }) => { const r = myRoom(t, p[0]), look = lookIn(b, 99, true); run('UPDATE teachers SET look=? WHERE id=?', JSON.stringify(look), t.id); return setLook(r.id, 't', look); }, T);
   on('GET', '/api/w/:k/gimg/:n', ({ p, res }) => { const { r } = wStu(p[0]); if (!decorOf(r).includes('gallery')) bad('ไม่พบภาพ', 404);
     const f = one(`SELECT f.*,r.teacher_id FROM files f JOIN subs b ON b.id=f.sub_id JOIN assignments a ON a.id=b.assignment_id JOIN rooms r ON r.id=a.room_id WHERE f.id=? AND a.room_id=? AND b.status='graded' AND f.mime LIKE 'image/%'`, Number(p[1]), r.id) || bad('ไม่พบภาพ', 404);
-    return f.drive_id ? gSend(res, one('SELECT * FROM teachers WHERE id=?', f.teacher_id), f) : send(res, f); });
+    return f.drive_id ? gSend(res, one('SELECT * FROM teachers WHERE id=?', f.teacher_id), f, req) : send(res, f, req); });
   on('POST', '/api/w/:k/move', ({ p, b }) => { const { r, id } = wStu(p[0]); return doMove(r.id, id, b); });
   on('POST', '/api/w/:k/act', ({ p, b }) => { const { s, r, id } = wStu(p[0]); limit('wa' + s.id, 40, 1e4); return doAct(r.id, id, b); });
   on('POST', '/api/w/:k/chat', ({ p, b }) => { const { s, r } = wStu(p[0]); if (!r.chat_on) bad('ครูปิดแชตอยู่ตอนนี้', 403); const mu = mutedUntil(r.id, s.id); if (mu) bad('ครูพักการแชตของเธอไว้ชั่วคราว', 403); limit('wc' + s.id, 1, 1500); limit('wm' + s.id, 20, 6e4); return postChat(r, `${s.no}. ${firstName(s.name)}`, s.id, b.text); });
