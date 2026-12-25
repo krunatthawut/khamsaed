@@ -125,3 +125,12 @@ body.lesson:not(.teach) #joy,body.lesson:not(.teach) #dress,body.lesson:not(.tea
 #md .mdl{display:grid;gap:6px;max-height:40vh;overflow:auto}
 #md .mdl button{display:grid;justify-items:start;text-align:left;white-space:normal;min-height:48px}
 @media (max-width:560px){#bd .bh b span{display:none}#bd .bh{padding-left:10px}#bd .tb{min-width:44px}#bd .tb small{display:none}}
+
+#moves{position:fixed;left:calc(24px + env(safe-area-inset-left));bottom:calc(170px + env(safe-area-inset-bottom));display:none;gap:10px;z-index:5}
+body.touch #moves{display:flex}
+#moves .mv{width:50px;height:50px;padding:0;border-radius:50%;font-size:22px;background:rgba(255,255,255,.92);box-shadow:var(--sh1);border:2px solid rgba(255,255,255,.9);touch-action:manipulation}
+#moves .mv[aria-pressed=true]{background:#0ea5e9;border-color:#fff;box-shadow:0 0 0 3px rgba(14,165,233,.35)}
+#moves .mv:active{transform:scale(.92)}
+.wmi{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:14px;background:#f1f5f9}
+.wmt{padding:28px 22px;border-radius:16px;font:500 20px/1.6 Prompt,"IBM Plex Sans Thai",sans-serif;white-space:pre-wrap;text-align:center}
+#pn.wide{width:min(720px,calc(100vw - 20px))}

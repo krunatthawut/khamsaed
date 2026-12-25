@@ -11,6 +11,7 @@ const G = { n: 0, folders: [], uploads: [], files: new Map(), upFail: 0, revoked
 const gfake = http.createServer(async (q, s) => { const a = []; for await (const c of q) a.push(c); const body = Buffer.concat(a), u = new URL(q.url, 'http://x'), J = (o, st = 200, h = {}) => { s.writeHead(st, { 'content-type': 'application/json', ...h }); s.end(JSON.stringify(o)); };
   if (u.pathname === '/token') { const p = new URLSearchParams(body.toString()); if (p.get('grant_type') === 'authorization_code') { const tok = { access_token: 'at1', expires_in: 3600, refresh_token: 'rt1', scope: p.get('code') === 'noscope' ? 'openid email' : 'openid https://www.googleapis.com/auth/drive.file', id_token: 'x.' + Buffer.from(JSON.stringify({ email: 'kru@gmail.com' })).toString('base64url') + '.y' }; return J(tok); } return J({ access_token: 'at2', expires_in: 3600 }); }
   if (u.pathname === '/revoke') { G.revoked++; return J({}); }
+  if (u.pathname === '/shot') { G.shots = (G.shots || 0) + 1; if (G.shots === 1) { s.writeHead(200, { 'content-type': 'image/gif' }); return s.end('GIF89a'); } s.writeHead(200, { 'content-type': 'image/jpeg' }); return s.end(Buffer.alloc(5000, 7)); }
   if (q.headers.authorization !== 'Bearer at1' && q.headers.authorization !== 'Bearer at2' && !u.pathname.startsWith('/session')) return J({ error: 'auth' }, 401);
   if (q.method === 'POST' && u.pathname === '/drive/v3/files') { const m = JSON.parse(body); const id = 'F' + ++G.n; G.folders.push({ id, ...m }); return J({ id }); }
   if (q.method === 'POST' && u.pathname === '/upload/drive/v3/files') { if (G.upFail) return J({ error: 'x' }, 500); const m = JSON.parse(body), n = ++G.n; G.uploads.push({ n, ...m, mime: q.headers['x-upload-content-type'] }); s.writeHead(200, { location: `${GURL}/session/${n}` }); return s.end(); }
@@ -20,7 +21,7 @@ const gfake = http.createServer(async (q, s) => { const a = []; for await (const
   if (m && u.searchParams.get('alt') === 'media') { if (!G.files.has(m[1])) return J({}, 404); s.writeHead(200, { 'content-type': 'application/octet-stream' }); return s.end(G.files.get(m[1])); }
   J({}, 404); });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ks')); const L = await ls(fake), GURL = await ls(gfake);
-const app = createApp({ PREVIEW_ALLOW_PRIVATE: '1', DATA_DIR: dir, LINE_API: L, LINE_DATA_API: L, LINE_CHANNEL_SECRET: 'sec', LINE_CHANNEL_ACCESS_TOKEN: 'tok', SIGNUP_CODE: 'INV', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'csec', GOOGLE_AUTH_URL: GURL + '/auth', GOOGLE_TOKEN_URL: GURL + '/token', GOOGLE_API: GURL, GOOGLE_REVOKE_URL: GURL + '/revoke', OWNER_EMAIL: 'own@x.co', OWNER_PASSWORD: 'ownerpass1', PUSH_ALLOW_ANY: '1' });
+const app = createApp({ SHOT_URL: GURL + '/shot?u={u}', PREVIEW_ALLOW_PRIVATE: '1', DATA_DIR: dir, LINE_API: L, LINE_DATA_API: L, LINE_CHANNEL_SECRET: 'sec', LINE_CHANNEL_ACCESS_TOKEN: 'tok', SIGNUP_CODE: 'INV', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'csec', GOOGLE_AUTH_URL: GURL + '/auth', GOOGLE_TOKEN_URL: GURL + '/token', GOOGLE_API: GURL, GOOGLE_REVOKE_URL: GURL + '/revoke', OWNER_EMAIL: 'own@x.co', OWNER_PASSWORD: 'ownerpass1', PUSH_ALLOW_ANY: '1' });
 await app.owner(); const B = await ls(app.server); let n = 0;
 const client = () => { let ck = ''; const f = async (m, u, b, h = {}) => { const r = await fetch(B + u, { method: m, headers: { cookie: ck, ...(b && { 'content-type': 'application/json' }), ...h }, body: b && (typeof b === 'string' ? b : JSON.stringify(b)) }); const c = r.headers.getSetCookie()[0]; if (c) ck = c.split(';')[0]; const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; } return { s: r.status, j, h: r.headers }; }; f.ck = () => ck; return f; };
 const hook = async (ev, sig) => { const b = JSON.stringify({ events: [ev] }); const r = await fetch(B + '/webhook', { method: 'POST', body: b, headers: { 'x-line-signature': sig ?? crypto.createHmac('sha256', 'sec').update(b).digest('base64') } }); await app.idle(); return r.status; };
@@ -459,13 +460,17 @@ test('LINE: นักเรียนใช้ได้เฉพาะคำส�
 });
 test('พรีวิวลิงก์ผลงาน: ดึงชื่อและภาพปก กันเครือข่ายภายใน', async () => {
   const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
-  const srv = http.createServer((q, r) => { if (q.url === '/p.png') { r.writeHead(200, { 'content-type': 'image/png' }); return r.end(png); } if (q.url === '/go') { r.writeHead(302, { location: '/page' }); return r.end(); } r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end('<html><head><title>x</title><meta property="og:title" content="แผนผังความคิด &amp; สรุป"><meta content="/p.png" property="og:image"></head></html>'); });
+  const srv = http.createServer((q, r) => { if (q.url === '/p.png') { r.writeHead(200, { 'content-type': 'image/png' }); return r.end(png); } if (q.url === '/go') { r.writeHead(302, { location: '/page' }); return r.end(); } if (q.url === '/plain') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<html><head><title>งานเที่ยวสวนสัตว์</title></head><body>hi</body></html>'); } r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end('<html><head><title>x</title><meta property="og:title" content="แผนผังความคิด &amp; สรุป"><meta content="/p.png" property="og:image"></head></html>'); });
   await new Promise(z => srv.listen(0, z)); const u = `http://127.0.0.1:${srv.address().port}/go`;
   const r = (await t1('GET', '/api/preview?u=' + encodeURIComponent(u))).j; assert.equal(r.title, 'แผนผังความคิด & สรุป'); assert.ok(r.img);
   const im = await fetch(B + r.img, { headers: { cookie: t1.ck() } }); assert.equal(im.headers.get('content-type'), 'image/png');
   assert.equal((await fetch(B + r.img)).status, 401);
   assert.equal((await t1('GET', '/api/preview?u=' + encodeURIComponent('file:///etc/passwd'))).s, 400);
-  const yt = (await t1('GET', '/api/preview?u=' + encodeURIComponent('https://youtu.be/dQw4w9WgXcQ'))).j; assert.equal(yt.site, 'YouTube');
+  const yt = (await t1('GET', '/api/preview?u=' + encodeURIComponent('https://youtu.be/dQw4w9WgXcQ'))).j; assert.equal(yt.site, 'YouTube'); assert.equal(yt.shot, false);
+  // เว็บที่ไม่มีภาพปก (เช่น GitHub Pages) ใช้ภาพหน้าจอเว็บแทน
+  const plain = `http://127.0.0.1:${srv.address().port}/plain`, sp = (await t1('GET', '/api/preview?u=' + encodeURIComponent(plain))).j; assert.equal(sp.shot, true); assert.ok(sp.img);
+  let si = await fetch(B + sp.img, { headers: { cookie: t1.ck() } }); assert.equal(si.status, 202, 'ภาพยังสร้างไม่เสร็จ ให้ลองใหม่'); assert.equal(si.headers.get('cache-control'), 'no-store');
+  si = await fetch(B + sp.img, { headers: { cookie: t1.ck() } }); assert.equal(si.status, 200); assert.equal(si.headers.get('content-type'), 'image/jpeg');
   srv.close();
 });
 test('ห้อง 3D: เพศเริ่มต้นตามคำนำหน้า แต่งตัวเองได้ ครูจัดโต๊ะและบรรยากาศ', async () => {
@@ -565,6 +570,52 @@ test('วิดีโอเปิดดูในเว็บได้ และ�
   r = await fetch(`${B}/file/${f.id}?k=${s.key}`, { headers: { range: 'bytes=0-1' } }); assert.equal(r.status, 206);
   assert.equal((await fetch(`${B}/thumb/${f.id}`, { headers: { cookie: t1.ck() } })).status, 404, 'ไฟล์ในเครื่องไม่มีภาพจาก Drive');
   await t1('DELETE', '/api/assignments/' + aid);
+});
+test('ครูร่วมสอน: เพิ่มด้วยอีเมลหรือลิงก์เชิญ เห็นห้องและตรวจงานได้ ลบห้องไม่ได้', async () => {
+  const t3 = client(); assert.equal((await t3('POST', '/api/signup', { email: 'co@x.co', name: 'ครูซี', password: 'password1', code: 'INV', consent: true })).s, 200);
+  assert.equal((await t3('GET', '/api/rooms/' + room)).s, 404, 'ยังไม่ได้เป็นครูร่วม');
+  assert.equal((await t1('POST', `/api/rooms/${room}/teachers`, { email: 'nobody@x.co' })).s, 404);
+  const ts = (await t1('POST', `/api/rooms/${room}/teachers`, { email: 'CO@x.co' })).j; assert.equal(ts.length, 2); assert.equal(ts[0].role, 'owner'); assert.equal(ts[1].name, 'ครูซี');
+  assert.equal((await t1('POST', `/api/rooms/${room}/teachers`, { email: 'co@x.co' })).s, 400, 'เพิ่มซ้ำไม่ได้');
+  const rs = (await t3('GET', '/api/rooms')).j; assert.ok(rs.some(r => r.id === room && r.co), 'ห้องขึ้นในรายการของครูร่วม');
+  const d = (await t3('GET', '/api/rooms/' + room)).j; assert.equal(d.own, false); assert.equal(d.teachers.length, 2);
+  const aid = (await t3('POST', '/api/assignments', { rooms: [room], title: 'งานจากครูร่วม', due: due(2), max: 5, announce: false })).s; assert.equal(aid, 200, 'ครูร่วมสั่งงานได้');
+  const lib = (await t3('GET', '/api/library')).j; assert.ok(lib.assignments.some(x => x.room_id === room), 'คลังงานเห็นงานของห้องร่วม');
+  assert.equal((await t3('POST', `/api/rooms/${room}/teachers`, { email: 'b@x.co' })).s, 403, 'ครูร่วมเชิญคนอื่นไม่ได้');
+  assert.equal((await t3('DELETE', '/api/rooms/' + room)).s, 403, 'ครูร่วมลบห้องไม่ได้');
+  // ลิงก์เชิญ
+  assert.equal((await t3('POST', `/api/rooms/${room}/tinvite`)).s, 403); const inv = (await t1('POST', `/api/rooms/${room}/tinvite`)).j; const code = inv.url.split('/tjoin/')[1]; assert.ok(code.length >= 16);
+  assert.equal((await t2('GET', '/api/tjoin/' + code)).j.joined, false); assert.equal((await t2('POST', '/api/tjoin/' + code)).j.id, room); assert.equal((await t2('GET', '/api/rooms/' + room)).s, 200);
+  assert.equal((await t2('GET', '/api/tjoin/nope-nope-nope-nope')).s, 404);
+  // ออกเอง / เจ้าของเอาออก
+  const me3 = d.teachers.find(x => x.name === 'ครูซี').id, owner = d.teachers.find(x => x.role === 'owner').id;
+  assert.equal((await t3('DELETE', `/api/rooms/${room}/teachers/${owner}`)).s, 400);
+  assert.equal((await t3('DELETE', `/api/rooms/${room}/teachers/${me3}`)).j.left, true); assert.equal((await t3('GET', '/api/rooms/' + room)).s, 404);
+  const t2id = (await t1('GET', `/api/rooms/${room}/teachers`)).j.find(x => x.email === 'b@x.co').id; await t1('DELETE', `/api/rooms/${room}/teachers/${t2id}`); assert.equal((await t2('GET', '/api/rooms/' + room)).s, 404);
+  await t1('DELETE', `/api/rooms/${room}/tinvite`); assert.equal((await t2('POST', '/api/tjoin/' + code)).s, 404, 'ยกเลิกลิงก์แล้วใช้ไม่ได้');
+});
+test('ให้/หักคะแนนความประพฤติ นักเรียนเห็นคะแนนของตัวเอง', async () => {
+  await load(); const [s1, s2] = data.students;
+  assert.equal((await t1('POST', `/api/rooms/${room}/points`, { students: [s1.id], delta: 0 })).s, 400); assert.equal((await t1('POST', `/api/rooms/${room}/points`, { students: [s1.id], delta: 11 })).s, 400);
+  assert.equal((await t2('POST', `/api/rooms/${room}/points`, { students: [s1.id], delta: 1 })).s, 404);
+  let r = (await t1('POST', `/api/rooms/${room}/points`, { students: [s1.id, s2.id], delta: 2, reason: 'ช่วยเพื่อน' })).j; assert.equal(r.ids.length, 2); assert.equal(r.bsum[s1.id][0], 2);
+  r = (await t1('POST', `/api/rooms/${room}/points`, { students: [s1.id], delta: -1, reason: 'คุยในห้อง' })).j; assert.deepEqual(r.bsum[s1.id], [1, 1, 1]);
+  const h = (await t1('GET', `/api/rooms/${room}/points?s=${s1.id}`)).j; assert.equal(h.length, 2); assert.equal(h[0].reason, 'คุยในห้อง');
+  const me = (await client()('GET', '/api/s/' + s1.key)).j; assert.equal(me.pts.n, 1); assert.equal(me.pts.recent[0].d, -1);
+  await t1('DELETE', '/api/points/' + h[0].id); await load(); assert.equal(data.bsum[s1.id][0], 2, 'ยกเลิกรายการได้');
+  for (const x of (await t1('GET', `/api/rooms/${room}/points`)).j) await t1('DELETE', '/api/points/' + x.id);
+});
+test('ห้อง 3D: ประเภทห้อง สีผนัง พื้น ป้าย และสื่อบนผนัง', async () => {
+  assert.equal((await t1('PATCH', '/api/rooms/' + room, { wcfg: { scene: 'moon' } })).s, 400); assert.equal((await t1('PATCH', '/api/rooms/' + room, { wcfg: { wall: 'red' } })).s, 400);
+  assert.equal((await t1('PATCH', '/api/rooms/' + room, { wcfg: { media: [{ k: 'img', u: 'http://x.co/a.png' }] } })).s, 400, 'ต้องเป็น https');
+  assert.equal((await t1('PATCH', '/api/rooms/' + room, { wcfg: { media: [{ k: 'yt', u: 'https://example.com' }] } })).s, 400);
+  assert.equal((await t1('PATCH', '/api/rooms/' + room, { wcfg: { media: Array(9).fill({ k: 'text', t: 'x', b: 'y' }) } })).s, 400);
+  assert.equal((await t1('PATCH', '/api/rooms/' + room, { wcfg: { scene: 'lab', wall: '#FFEEDD', floor: 'tile', banner: 'ห้องแห่งการค้นพบ', media: [{ k: 'text', t: 'วัฏจักรน้ำ', b: 'ระเหย ควบแน่น ฝนตก', c: 2 }, { k: 'yt', u: 'https://youtu.be/dQw4w9WgXcQ', t: 'คลิป' }] } })).s, 200);
+  const d = (await t1('GET', '/api/rooms/' + room)).j, w = JSON.parse(d.wcfg); assert.equal(w.scene, 'lab'); assert.equal(w.wall, '#ffeedd'); assert.equal(w.media.length, 2); assert.equal(w.media[0].c, 2);
+  await t1('PATCH', '/api/rooms/' + room, { wcfg: { floor: 'grass' } }); assert.equal(JSON.parse((await t1('GET', '/api/rooms/' + room)).j.wcfg).scene, 'lab', 'แก้บางค่าไม่ทับค่าอื่น');
+  assert.equal((await t1('PATCH', '/api/rooms/' + room, { decor: ['rules', 'lights', 'bunting', 'rug', 'nope'] })).s, 200); assert.deepEqual(JSON.parse((await t1('GET', '/api/rooms/' + room)).j.decor), ['rules', 'lights', 'bunting', 'rug']);
+  assert.equal((await t1('GET', `/api/rooms/${room}/w/wm/0`)).s, 404, 'ป้ายข้อความไม่มีภาพ');
+  await t1('PATCH', '/api/rooms/' + room, { wcfg: { scene: 'class', wall: '', floor: 'auto', banner: '', media: [] }, decor: ['rules', 'mindset', 'calm', 'reading', 'plants'] });
 });
 test('ส่งออกคะแนน กันสูตรแฝง', async () => { const c = (await t1('GET', `/api/rooms/${room}/export.csv`)).j; assert.match(c, /"1","1001","ต้นกล้า ใจดีมาก"/); assert.match(c, /"'=SUM/); });
 test('หมดอายุแล้วแก้ไม่ได้ เจ้าของต่ออายุได้', async () => {
